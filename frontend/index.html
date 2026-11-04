@@ -1,0 +1,101 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Translator Overlay</title>
+<script type="module" src="/wails/runtime.js"></script>
+<style>
+  :root { color-scheme: light dark; --muted: light-dark(#0008, #fff9); --line: light-dark(#0001, #fff1); --field: light-dark(#0000000d, #ffffff1a); }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font: 14px/1.5 -apple-system, sans-serif; background: light-dark(#f5f5f7, #1e1e20); color: light-dark(#1d1d1f, #f5f5f7); }
+  input { font: inherit; color: inherit; border: none; outline: none; border-radius: 10px; background: var(--field); box-sizing: border-box; }
+  #q { margin: 14px 14px 0; font-size: 24px; font-weight: 300; padding: 10px 14px; }
+  main { flex: 1; overflow-y: auto; padding: 4px 18px 12px; }
+  section:empty { display: none; }
+  h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
+  .word { font-size: 18px; font-weight: 600; } .phon { color: var(--muted); margin-left: 6px; }
+  .pos { font-style: italic; color: var(--muted); margin-top: 6px; }
+  ol { margin: 2px 0; padding-left: 22px; } .ex { color: var(--muted); font-style: italic; }
+  #explain { white-space: pre-wrap; }
+  .note { color: var(--muted); }
+  footer { display: flex; justify-content: space-between; padding: 6px 18px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  footer button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0 4px; }
+  footer button[aria-pressed="true"] { color: light-dark(#1d1d1f, #f5f5f7); font-weight: 600; }
+</style>
+</head>
+<body>
+<input id="q" placeholder="Type a word…" autofocus autocomplete="off" spellcheck="false" aria-label="Word to look up">
+<main>
+  <section id="dict"></section>
+  <section id="explainBox"></section>
+</main>
+<footer>
+  <span>Enter to search · Esc to close</span>
+  <span>Explain in <button data-lang="pt">PT</button><button data-lang="en">EN</button></span>
+</footer>
+<script type="module">
+  import * as wails from "/wails/runtime.js";
+  const $ = id => document.getElementById(id);
+  const q = $("q"), dict = $("dict"), explainBox = $("explainBox");
+  let current = 0, lastWord = "", lang = "pt";
+
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
+
+  function setLang(l) {
+    lang = l;
+    for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", b.dataset.lang === lang);
+  }
+
+  function lookup(word) {
+    lastWord = word;
+    current++;
+    dict.replaceChildren(el("p", "note", "Looking up…"));
+    explainBox.replaceChildren(el("h2", "", "Context"), Object.assign(el("div"), { id: "explain" }));
+    wails.Events.Emit("lookup", { id: current, word, lang });
+  }
+
+  wails.Events.On("overlay:shown", ev => { setLang(ev.data); q.focus(); q.select(); });
+
+  wails.Events.On("dict:result", ({ data }) => {
+    if (data.id !== current) return;
+    if (data.error) return dict.replaceChildren(el("p", "note", "Dictionary unavailable: " + data.error));
+    if (!data.entries?.length) return dict.replaceChildren(el("p", "note", "Not found in the dictionary."));
+    const nodes = [el("h2", "", "Dictionary")];
+    const e0 = data.entries[0];
+    const head = el("div");
+    head.append(el("span", "word", e0.word), el("span", "phon", e0.phonetic));
+    nodes.push(head);
+    for (const m of data.entries.flatMap(e => e.meanings ?? [])) {
+      nodes.push(el("div", "pos", m.partOfSpeech));
+      const ol = el("ol");
+      for (const d of (m.definitions ?? []).slice(0, 3)) {
+        const li = el("li", "", d.definition);
+        if (d.example) li.append(el("div", "ex", "“" + d.example + "”"));
+        ol.append(li);
+      }
+      nodes.push(ol);
+    }
+    dict.replaceChildren(...nodes);
+  });
+
+  wails.Events.On("explain:chunk", ({ data }) => {
+    if (data.id === current) $("explain").textContent += data.text;
+  });
+
+  wails.Events.On("explain:end", ({ data }) => {
+    if (data.id === current && data.error) $("explain").append(el("p", "note", "Explanation failed: " + data.error));
+  });
+
+
+  for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => {
+    setLang(b.dataset.lang);
+    wails.Events.Emit("config:lang", b.dataset.lang);
+    if (lastWord) lookup(lastWord);
+    q.focus();
+  });
+
+  q.addEventListener("keydown", e => { if (e.key === "Enter" && q.value.trim()) lookup(q.value.trim()); });
+  addEventListener("keydown", e => { if (e.key === "Escape") wails.Events.Emit("overlay:hide"); });
+</script>
+</body>
+</html>

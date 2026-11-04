@@ -1,0 +1,158 @@
+// Package ui is the driving adapter: a Wails overlay that calls lookup.Service.
+package ui
+
+import (
+	"cmp"
+	"context"
+	"io/fs"
+	"log"
+	"strings"
+	"sync"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"translator-overlay/internal/config"
+	"translator-overlay/internal/lookup"
+)
+
+type LookupRequest struct {
+	ID   int    `json:"id"`
+	Word string `json:"word"`
+	Lang string `json:"lang"`
+}
+
+type DictResult struct {
+	ID      int            `json:"id"`
+	Entries []lookup.Entry `json:"entries"`
+	Error   string         `json:"error,omitempty"`
+}
+
+type ExplainChunk struct {
+	ID   int    `json:"id"`
+	Text string `json:"text"`
+}
+
+type ExplainEnd struct {
+	ID    int    `json:"id"`
+	Error string `json:"error,omitempty"`
+}
+
+func init() {
+	application.RegisterEvent[LookupRequest]("lookup")
+	application.RegisterEvent[string]("config:lang")
+}
+
+type overlay struct {
+	app *application.App
+	svc lookup.Service
+
+	mu     sync.Mutex
+	cfg    config.Config
+	cancel context.CancelFunc
+}
+
+func (o *overlay) lookup(req LookupRequest) {
+	word := strings.TrimSpace(req.Word)
+	if word == "" {
+		return
+	}
+	o.mu.Lock()
+	if o.cancel != nil {
+		o.cancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	o.cancel = cancel
+	o.mu.Unlock()
+
+	go func() {
+		entries, err := o.svc.Define(ctx, word)
+		res := DictResult{ID: req.ID, Entries: entries}
+		if err != nil {
+			res.Error = err.Error()
+		}
+		o.app.Event.Emit("dict:result", res)
+	}()
+	go func() {
+		err := o.svc.Explain(ctx, word, req.Lang, func(text string) {
+			o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: text})
+		})
+		end := ExplainEnd{ID: req.ID}
+		if err != nil && ctx.Err() == nil {
+			end.Error = err.Error()
+		}
+		o.app.Event.Emit("explain:end", end)
+	}()
+}
+
+func (o *overlay) setLang(lang string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.cfg.ExplainLang = lookup.NormalizeLang(lang)
+	if err := o.cfg.Save(); err != nil {
+		log.Printf("save config: %v", err)
+	}
+}
+
+// Run shows nothing until shortcut is pressed, then toggles the overlay.
+func Run(assets fs.FS, svc lookup.Service, cfg config.Config, shortcut string) error {
+	app := application.New(application.Options{
+		Name: "Translator Overlay",
+		Mac: application.MacOptions{
+			// No Dock icon; keeps the fullscreen app as the active one.
+			ActivationPolicy: application.ActivationPolicyAccessory,
+		},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+	})
+	o := &overlay{app: app, svc: svc, cfg: cfg}
+
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:           "Translator Overlay",
+		Width:           680,
+		Height:          480,
+		Frameless:       true,
+		Hidden:          true,
+		DisableResize:   true,
+		InitialPosition: application.WindowCentered,
+		Mac: application.MacWindow{
+			WindowClass:      application.MacWindowClassPanel,
+			PanelPreferences: application.MacPanelPreferences{NonActivating: true},
+			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces |
+				application.MacWindowCollectionBehaviorFullScreenAuxiliary,
+			WindowLevel: application.MacWindowLevelFloating,
+			Backdrop:    application.MacBackdropTranslucent,
+			TitleBar:    application.MacTitleBar{AppearsTransparent: true, Hide: true},
+		},
+	})
+
+	toggle := func() {
+		if win.IsVisible() {
+			win.Hide()
+			return
+		}
+		win.Show()
+		win.Focus()
+		o.mu.Lock()
+		lang := cmp.Or(o.cfg.ExplainLang, "pt")
+		o.mu.Unlock()
+		app.Event.Emit("overlay:shown", lang)
+	}
+	if err := app.GlobalShortcut.Register(shortcut, toggle); err != nil {
+		return err
+	}
+
+	app.Event.On("overlay:hide", func(*application.CustomEvent) { win.Hide() })
+	app.Event.On("lookup", func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
+	app.Event.On("config:lang", func(e *application.CustomEvent) { o.setLang(e.Data.(string)) })
+
+	// NSPanel closes itself on Esc (cancelOperation:); a closed window is destroyed
+	// and can't be shown again, so turn every close into a hide.
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		win.Hide()
+		e.Cancel()
+	})
+	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { win.Hide() })
+
+	log.Printf("listening on %s", shortcut)
+	return app.Run()
+}

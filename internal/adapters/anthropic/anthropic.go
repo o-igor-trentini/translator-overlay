@@ -1,0 +1,43 @@
+// Package anthropic implements lookup.LLM with the Claude API.
+package anthropic
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	sdk "github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
+)
+
+type Client struct {
+	client sdk.Client
+	model  string
+}
+
+func New(apiKey, model string) *Client {
+	return &Client{client: sdk.NewClient(option.WithAPIKey(apiKey)), model: model}
+}
+
+func (c *Client) Stream(ctx context.Context, system, user string, onText func(string)) error {
+	stream := c.client.Messages.NewStreaming(ctx, sdk.MessageNewParams{
+		Model:        c.model,
+		MaxTokens:    4096,
+		OutputConfig: sdk.OutputConfigParam{Effort: sdk.OutputConfigEffortLow}, // a lookup needs speed, not depth
+		System:       []sdk.TextBlockParam{{Text: system}},
+		Messages:     []sdk.MessageParam{sdk.NewUserMessage(sdk.NewTextBlock(user))},
+	})
+	defer stream.Close()
+	for stream.Next() {
+		if e, ok := stream.Current().AsAny().(sdk.ContentBlockDeltaEvent); ok {
+			if d, ok := e.Delta.AsAny().(sdk.TextDelta); ok {
+				onText(d.Text)
+			}
+		}
+	}
+	err := stream.Err()
+	if apiErr, ok := errors.AsType[*sdk.Error](err); ok && apiErr.StatusCode == http.StatusUnauthorized {
+		return errors.New("invalid Anthropic API key (check ai.apiKey in config.json)")
+	}
+	return err
+}
