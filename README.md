@@ -83,6 +83,7 @@ Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou **Settings**), e a
 
 | Ajuste | Padrão |
 |---|---|
+| Idioma da interface | inglês (também em português) |
 | Atalho | `Option+Space` no macOS, `Ctrl+Shift+Space` nos outros sistemas (ainda não testados). Clique no campo e aperte a combinação; evite `Cmd+Shift+Space`, que no macOS 27 aciona a Siri |
 | Iniciar com o computador | desligado |
 | Tamanho do histórico (palavras guardadas, de 1 a 50) | 10 |

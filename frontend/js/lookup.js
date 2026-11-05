@@ -2,13 +2,14 @@ import * as wails from "/wails/runtime.js";
 import { $, el, listOf } from "./dom.js";
 import { state } from "./state.js";
 import { renderExplain } from "./explain.js";
+import { t, setUILang } from "./i18n.js";
 
 const q = $("q"), dict = $("dict"), explainBox = $("explainBox");
 
 function alertBox(message) {
   const box = el("div", "alert");
   box.setAttribute("role", "status");
-  const retry = el("button", "", "Try again");
+  const retry = el("button", "", t("retry"));
   retry.addEventListener("click", () => { lookup(state.lastWord); q.focus(); });
   box.append(el("span", "", message), retry);
   return box;
@@ -25,7 +26,7 @@ export function renderRecent() {
     li.append(b);
     return li;
   });
-  $("recent").replaceChildren(...(on ? [el("h2", "", "Recent"), listOf(items)] : []));
+  $("recent").replaceChildren(...(on ? [el("h2", "", t("recent.title")), listOf(items)] : []));
   for (const id of ["head", "dict", "explainBox"]) $(id).hidden = on;
 }
 
@@ -36,7 +37,7 @@ function lookup(word, fresh = false) {
   renderRecent();
   const id = ++state.current;
   $("head").replaceChildren(el("span", "word", word), el("span", "phon"));
-  dict.replaceChildren(...(state.features.dictionary ? [el("p", "note", "Looking up…")] : []));
+  dict.replaceChildren(...(state.features.dictionary ? [el("p", "note", t("dict.loading"))] : []));
   state.explainText = "", state.explainDone = false;
   explainBox.replaceChildren(...(state.features.ai ? [Object.assign(el("div"), { id: "explain" })] : []));
   if (state.features.ai) renderExplain();
@@ -46,14 +47,15 @@ function lookup(word, fresh = false) {
 export function applyShown(s) {
   state.features = { dictionary: s.dictionary, ai: s.ai };
   state.lang = s.lang;
+  setUILang(s.uiLang);
   state.recent = s.history ?? [];
   renderRecent();
 }
 
 wails.Events.On("dict:result", ({ data }) => {
   if (data.id !== state.current) return;
-  if (data.error) return dict.replaceChildren(el("h2", "", "Dictionary"), alertBox(data.error));
-  if (!data.entries?.length) return dict.replaceChildren(el("p", "note", "Not found in the dictionary."));
+  if (data.error) return dict.replaceChildren(el("h2", "", t("dict.title")), alertBox(t("dict.err." + data.error)));
+  if (!data.entries?.length) return dict.replaceChildren(el("p", "note", t("dict.notFound")));
   const e0 = data.entries[0];
   $("head").querySelector(".word").textContent = e0.word;
   $("head").querySelector(".phon").textContent = e0.phonetic;
@@ -67,7 +69,7 @@ wails.Events.On("dict:result", ({ data }) => {
     if (d.example) li.append(el("div", "ex", "“" + d.example + "”"));
     ul.append(li);
   }
-  dict.replaceChildren(el("h2", "", "Dictionary"), ul);
+  dict.replaceChildren(el("h2", "", t("dict.title")), ul);
 });
 
 wails.Events.On("explain:chunk", ({ data }) => {
@@ -80,9 +82,9 @@ wails.Events.On("explain:end", ({ data }) => {
   if (data.id !== state.current) return;
   state.explainDone = true;
   renderExplain();
-  if (data.error) return $("explain").append(el("h2", "", "AI explanation"), alertBox(data.error));
+  if (data.error) return $("explain").append(el("h2", "", t("ai.title")), alertBox(t("ai.err." + data.error)));
   if (!state.explainText.trim()) return;
-  const regen = el("button", "action", "Regenerate");
+  const regen = el("button", "action", t("ai.regenerate"));
   regen.addEventListener("click", () => { lookup(state.lastWord, true); q.focus(); });
   $("explain").append(regen);
 });

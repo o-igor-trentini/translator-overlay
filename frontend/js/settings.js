@@ -2,19 +2,20 @@ import * as wails from "/wails/runtime.js";
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { applyShown, renderRecent } from "./lookup.js";
+import { t } from "./i18n.js";
 
 // Tela de ajustes na mesma janela, para o painel continuar flutuando sobre apps em tela cheia.
 export const form = $("settings");
 const err = $("settingsErr");
-const siri = "Cmd+Shift+Space opens Siri on macOS; pick another shortcut.";
 let settings = null;
 
 // baseURL null esconde o campo; key diz se a chave é pedida.
+// Valores com "set." são chaves de tradução; os outros aparecem como estão.
 const providers = {
-  ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1", key: null, hint: "Free, runs on this Mac" },
-  "openai-compatible": { model: "required", baseURL: "required, e.g. http://localhost:1234/v1", key: "optional", hint: "LM Studio, llama.cpp or another local server" },
-  openai: { model: "required", baseURL: "https://api.openai.com/v1", key: "required", hint: "Billed per use, needs an API key" },
-  anthropic: { model: "claude-haiku-5-5", baseURL: null, key: "required", hint: "Billed per use, needs an API key" },
+  ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1", key: null, hint: "set.hint.ollama" },
+  "openai-compatible": { model: "set.required", baseURL: "set.requiredURL", key: "set.optional", hint: "set.hint.openaiCompatible" },
+  openai: { model: "set.required", baseURL: "https://api.openai.com/v1", key: "set.required", hint: "set.hint.paid" },
+  anthropic: { model: "claude-haiku-5-5", baseURL: null, key: "set.required", hint: "set.hint.paid" },
 };
 
 export function showSettings(on) {
@@ -22,19 +23,20 @@ export function showSettings(on) {
   $("q").hidden = document.querySelector("main").hidden = $("lookupBar").hidden = on;
   if (on) {
     err.textContent = "";
-    Object.assign($("sClearHistory"), { textContent: "Clear", disabled: false });
+    Object.assign($("sClearHistory"), { textContent: t("set.clear"), disabled: false });
     wails.Events.Emit("settings:get");
   } else $("q").focus();
 }
 
 function providerHints() {
   const p = providers[$("sProvider").value];
-  $("sModel").placeholder = p.model;
-  $("sBaseURL").placeholder = p.baseURL ?? "";
-  $("sAPIKey").placeholder = p.key ?? "";
+  const tr = v => v?.startsWith("set.") ? t(v) : v ?? "";
+  $("sModel").placeholder = tr(p.model);
+  $("sBaseURL").placeholder = tr(p.baseURL);
+  $("sAPIKey").placeholder = tr(p.key);
   $("rowBaseURL").hidden = !p.baseURL;
   $("rowAPIKey").hidden = !p.key;
-  $("providerHint").textContent = p.hint;
+  $("providerHint").textContent = t(p.hint);
 }
 
 const aiToggled = () => { $("aiOpts").disabled = $("aiGroup").disabled = !$("sAI").checked; };
@@ -50,6 +52,7 @@ wails.Events.On("settings", ({ data }) => {
   $("sAI").checked = c.aiEnabled;
   form.elements.explainLength.value = c.explainLength;
   form.elements.explainLang.value = c.explainLang;
+  form.elements.uiLang.value = c.uiLang;
   $("sProvider").value = c.ai.provider || "ollama";
   $("sModel").value = c.ai.model ?? "";
   $("sBaseURL").value = c.ai.baseURL ?? "";
@@ -57,14 +60,17 @@ wails.Events.On("settings", ({ data }) => {
   providerHints();
   aiToggled();
 });
-wails.Events.On("settings:error", ({ data }) => { err.textContent = data; });
+// O Go manda um código; erro sem código traz o texto técnico em detail.
+wails.Events.On("settings:error", ({ data }) => {
+  err.textContent = data.code ? t("set.err." + data.code) : t("set.err.failed", { detail: data.detail });
+});
 wails.Events.On("settings:saved", ({ data }) => { applyShown(data); showSettings(false); });
 
 $("sClearHistory").addEventListener("click", () => wails.Events.Emit("history:clear"));
 wails.Events.On("history:cleared", () => {
   state.recent = [];
   renderRecent();
-  $("sClearHistory").textContent = "Cleared";
+  $("sClearHistory").textContent = t("set.cleared");
   $("sClearHistory").disabled = true;
 });
 
@@ -76,7 +82,7 @@ $("sCancel").addEventListener("click", () => showSettings(false));
 form.addEventListener("submit", e => {
   e.preventDefault();
   err.textContent = "";
-  if ($("sShortcut").value === "Cmd+Shift+Space") return err.textContent = siri;
+  if ($("sShortcut").value === "Cmd+Shift+Space") return err.textContent = t("set.siri");
   wails.Events.Emit("settings:save", {
     autostart: $("sAutostart").checked,
     config: {
@@ -88,6 +94,7 @@ form.addEventListener("submit", e => {
       aiEnabled: $("sAI").checked,
       explainLength: form.elements.explainLength.value,
       explainLang: form.elements.explainLang.value,
+      uiLang: form.elements.uiLang.value,
       ai: { provider: $("sProvider").value, model: $("sModel").value.trim(), baseURL: $("sBaseURL").value.trim(), apiKey: $("sAPIKey").value.trim() },
     },
   });
@@ -108,5 +115,5 @@ $("sShortcut").addEventListener("keydown", e => {
   e.stopPropagation();
   if (!key || !mods.length) return;
   $("sShortcut").value = [...mods, key].join("+");
-  err.textContent = $("sShortcut").value === "Cmd+Shift+Space" ? siri : "";
+  err.textContent = $("sShortcut").value === "Cmd+Shift+Space" ? t("set.siri") : "";
 });

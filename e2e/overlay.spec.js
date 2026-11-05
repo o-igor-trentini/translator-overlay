@@ -21,8 +21,8 @@ const emitted = (page, name) =>
 const show = (page, shown = {}) => fire(page, "overlay:shown", { lang: "pt", dictionary: true, ai: true, ...shown });
 
 async function search(page, word) {
-  await page.getByLabel("Word to look up").fill(word);
-  await page.getByLabel("Word to look up").press("Enter");
+  await page.locator("#q").fill(word);
+  await page.locator("#q").press("Enter");
 }
 
 const entry = {
@@ -92,7 +92,7 @@ test("respostas de buscas antigas são ignoradas", async ({ page }) => {
 });
 
 for (const tt of [
-  { name: "erro do dicionário", result: { error: "The dictionary is offline right now." }, want: "DictionaryThe dictionary is offline right now.Try again" },
+  { name: "erro do dicionário", result: { error: "unavailable" }, want: "DictionaryThe dictionary is offline right now. Try again in a few seconds.Try again" },
   { name: "palavra não encontrada", result: { entries: [] }, want: "Not found in the dictionary." },
 ]) {
   test(`dicionário: ${tt.name}`, async ({ page }) => {
@@ -106,7 +106,7 @@ for (const tt of [
 test("falha da explicação mostra aviso amigável e tenta de novo", async ({ page }) => {
   await show(page);
   await search(page, "word");
-  await fire(page, "explain:end", { id: 1, error: "Couldn't reach the AI." });
+  await fire(page, "explain:end", { id: 1, error: "unavailable" });
   await expect(page.locator("#explain .alert")).toContainText("Couldn't reach the AI.");
   await expect(page.locator("#explain")).not.toContainText("Explaining…");
 
@@ -177,6 +177,7 @@ const settings = {
     aiEnabled: true,
     explainLength: "short",
     explainLang: "pt",
+    uiLang: "en",
     ai: { provider: "ollama", model: "gemma3:4b", baseURL: "", apiKey: "" },
   },
 };
@@ -238,8 +239,10 @@ test("ajustes: limpar histórico esvazia a lista", async ({ page }) => {
 test("ajustes: erro do Go aparece e o painel continua aberto", async ({ page }) => {
   await openSettings(page);
   await page.getByRole("button", { name: "Save" }).click();
-  await fire(page, "settings:error", "pick a shortcut");
-  await expect(page.getByRole("alert")).toHaveText("pick a shortcut");
+  await fire(page, "settings:error", { code: "noShortcut" });
+  await expect(page.getByRole("alert")).toHaveText("Pick a shortcut.");
+  await fire(page, "settings:error", { detail: "provider \"anthropic\" needs an API key" });
+  await expect(page.getByRole("alert")).toHaveText("Couldn't save: provider \"anthropic\" needs an API key");
   await expect(page.locator("#settings")).toBeVisible();
 });
 
@@ -287,10 +290,33 @@ for (const tt of [
   });
 }
 
-test("nada passa da largura da janela", async ({ page }) => {
+test("interface em português", async ({ page }) => {
+  await show(page, { uiLang: "pt" });
+  await expect(page.getByLabel("Palavra para buscar")).toHaveAttribute("placeholder", "Digite uma palavra…");
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt");
+  await search(page, "word");
+  await expect(page.locator("#explain")).toHaveText("Explicando…");
+  await fire(page, "explain:end", { id: 1, error: "auth" });
+  await expect(page.locator("#explain .alert")).toContainText("A IA recusou a chave de API.");
+  await expect(page.getByRole("button", { name: "Tentar de novo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ajustes" })).toHaveText("Ajustes⌘,");
+});
+
+test("ajustes: salva o idioma da interface", async ({ page }) => {
+  await openSettings(page);
+  await page.getByRole("radiogroup", { name: "Interface language" }).getByRole("radio", { name: "Português" }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  expect((await emitted(page, "settings:save"))[0].config.uiLang).toBe("pt");
+
+  await fire(page, "settings:saved", { lang: "pt", uiLang: "pt", dictionary: true, ai: true });
+  await expect(page.getByRole("button", { name: "Ajustes" })).toBeVisible();
+});
+
+for (const uiLang of ["en", "pt"]) test(`nada passa da largura da janela (${uiLang})`, async ({ page }) => {
+  await show(page, { uiLang });
   await openSettings(page);
   for (const provider of ["ollama", "openai-compatible", "openai", "anthropic"]) {
-    await page.getByLabel("Provider").selectOption(provider);
+    await page.locator("#sProvider").selectOption(provider);
     const wide = await page.evaluate(() =>
       [...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.outerHTML.slice(0, 60)),
     );

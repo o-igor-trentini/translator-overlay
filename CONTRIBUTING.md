@@ -34,7 +34,7 @@ internal/ui/                       overlay Wails: janela, atalho, ajustes e even
 frontend/                          interface (HTML/CSS/JS puro, sem build)
   index.html                       só a marcação: busca, resultados, ajustes e rodapé
   css/                             tokens.css (variáveis), base.css (peças comuns), um arquivo por tela
-  js/                              ES modules: main.js liga tudo; lookup.js (busca), explain.js (resposta da IA), settings.js (ajustes)
+  js/                              ES modules: main.js liga tudo; lookup.js (busca), explain.js (resposta da IA), settings.js (ajustes), i18n.js (textos em inglês e português)
 Makefile, make/                    alvos de desenvolvimento, um arquivo por área
 e2e/                               testes da interface com Playwright
 ```
@@ -87,6 +87,8 @@ As saídas de log ficam em `internal/bootstrap/logger.go`: hoje só stdout. Para
 ### Interface
 
 - Espaço, raio, tamanho de fonte, cor e altura de controle vêm dos tokens em `frontend/css/tokens.css`. Não escreva `px` ou cor solta nas regras: use um token existente ou crie um novo lá.
+- Todo texto visível fica em `frontend/js/i18n.js`, em `en` e `pt`. No HTML, use `data-i18n` (ou `data-i18n-placeholder`, `-title`, `-aria-label`); no JS, `t("chave")`.
+- Erro que o Go manda para a UI vai como código (`dictCodes`, `aiCodes`, `settingsCodes` em `internal/ui`), e a frase fica no `i18n.js`. O `TestCodesHaveTranslations` falha se faltar a frase.
 
 ### Testes
 

@@ -11,61 +11,63 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<input id="q" placeholder="Type a word…" autofocus autocomplete="off" spellcheck="false" aria-label="Word to look up">
+<input id="q" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" autofocus autocomplete="off" spellcheck="false">
 <main>
-  <nav id="recent" aria-label="Recent words"></nav>
+  <nav id="recent" data-i18n-aria-label="recent.label"></nav>
   <div id="head"></div>
   <section id="dict"></section>
   <section id="explainBox"></section>
 </main>
 <form id="settings" hidden>
-  <h2>General</h2>
+  <h2 data-i18n="set.general"></h2>
   <div class="group">
-    <label class="row"><span>Shortcut<small>Click, then press the new keys</small></span><input id="sShortcut" readonly placeholder="Press keys…"></label>
-    <label class="row"><span>History size<small>Recent words kept for instant answers (1–50)</small></span><input type="number" id="sHistory" min="1" max="50" required></label>
-    <div class="row"><span>Clear history<small id="clearHint">Removes the recent words and their saved answers</small></span><button type="button" class="action" id="sClearHistory" aria-describedby="clearHint">Clear</button></div>
-    <label class="row"><span>Open at login</span><input type="checkbox" role="switch" class="switch" id="sAutostart"></label>
-    <div class="row"><span><label for="sLogLevel">Log level</label><small id="logLevelHint">How much the app writes to its log</small></span><select id="sLogLevel" aria-describedby="logLevelHint">
-      <option value="ERROR">Errors only</option>
-      <option value="WARN">Warnings</option>
-      <option value="INFO">Normal</option>
-      <option value="DEBUG">Debug</option>
+    <div class="row"><span id="uiLangLabel" data-i18n="set.uiLang"></span>
+      <div class="seg" role="radiogroup" aria-labelledby="uiLangLabel"><label><input type="radio" name="uiLang" value="pt">Português</label><label><input type="radio" name="uiLang" value="en">English</label></div></div>
+    <label class="row"><span data-i18n="set.shortcut"><small data-i18n="set.shortcutHint"></small></span><input id="sShortcut" readonly data-i18n-placeholder="set.shortcutPlaceholder"></label>
+    <label class="row"><span data-i18n="set.history"><small data-i18n="set.historyHint"></small></span><input type="number" id="sHistory" min="1" max="50" required></label>
+    <div class="row"><span data-i18n="set.clearHistory"><small id="clearHint" data-i18n="set.clearHint"></small></span><button type="button" class="action" id="sClearHistory" aria-describedby="clearHint"></button></div>
+    <label class="row"><span data-i18n="set.autostart"></span><input type="checkbox" role="switch" class="switch" id="sAutostart"></label>
+    <div class="row"><span><label for="sLogLevel" data-i18n="set.logLevel"></label><small id="logLevelHint" data-i18n="set.logLevelHint"></small></span><select id="sLogLevel" aria-describedby="logLevelHint">
+      <option value="ERROR" data-i18n="set.log.error"></option>
+      <option value="WARN" data-i18n="set.log.warn"></option>
+      <option value="INFO" data-i18n="set.log.info"></option>
+      <option value="DEBUG" data-i18n="set.log.debug"></option>
     </select></div>
   </div>
-  <h2>What to show</h2>
+  <h2 data-i18n="set.show"></h2>
   <div class="group">
-    <label class="row"><span>Dictionary<small>Definitions and examples from dictionaryapi.dev</small></span><input type="checkbox" role="switch" class="switch" id="sDictionary"></label>
-    <label class="row"><span>AI explanation<small>What the word means and how it is used</small></span><input type="checkbox" role="switch" class="switch" id="sAI"></label>
+    <label class="row"><span data-i18n="set.dictionary"><small data-i18n="set.dictionaryHint"></small></span><input type="checkbox" role="switch" class="switch" id="sDictionary"></label>
+    <label class="row"><span data-i18n="set.ai"><small data-i18n="set.aiHint"></small></span><input type="checkbox" role="switch" class="switch" id="sAI"></label>
     <fieldset id="aiOpts">
-      <div class="row"><span id="lenLabel">Explanation length</span>
-        <div class="seg" role="radiogroup" aria-labelledby="lenLabel"><label><input type="radio" name="explainLength" value="short">Short</label><label><input type="radio" name="explainLength" value="long">Long</label></div></div>
-      <div class="row"><span id="langLabel">Explain in</span>
+      <div class="row"><span id="lenLabel" data-i18n="set.length"></span>
+        <div class="seg" role="radiogroup" aria-labelledby="lenLabel"><label data-i18n="set.short"><input type="radio" name="explainLength" value="short">Short</label><label data-i18n="set.long"><input type="radio" name="explainLength" value="long">Long</label></div></div>
+      <div class="row"><span id="langLabel" data-i18n="set.explainLang"></span>
         <div class="seg" role="radiogroup" aria-labelledby="langLabel"><label><input type="radio" name="explainLang" value="pt">Português</label><label><input type="radio" name="explainLang" value="en">English</label></div></div>
     </fieldset>
   </div>
-  <h2>AI provider</h2>
+  <h2 data-i18n="set.provider.title"></h2>
   <div class="group"><fieldset id="aiGroup">
-    <div class="row"><span><label for="sProvider">Provider</label><small id="providerHint"></small></span><select id="sProvider" aria-describedby="providerHint">
-      <option value="ollama">Ollama (local)</option>
-      <option value="openai-compatible">OpenAI-compatible</option>
-      <option value="openai">OpenAI (paid)</option>
-      <option value="anthropic">Anthropic (paid)</option>
+    <div class="row"><span><label for="sProvider" data-i18n="set.provider"></label><small id="providerHint"></small></span><select id="sProvider" aria-describedby="providerHint">
+      <option value="ollama" data-i18n="set.provider.ollama"></option>
+      <option value="openai-compatible" data-i18n="set.provider.openaiCompatible"></option>
+      <option value="openai" data-i18n="set.provider.openai"></option>
+      <option value="anthropic" data-i18n="set.provider.anthropic"></option>
     </select></div>
-    <label class="row"><span>Model</span><input id="sModel" autocomplete="off" spellcheck="false"></label>
-    <label class="row" id="rowBaseURL"><span>Server URL</span><input id="sBaseURL" autocomplete="off" spellcheck="false"></label>
-    <label class="row" id="rowAPIKey"><span>API key</span><input id="sAPIKey" type="password" autocomplete="off"></label>
+    <label class="row"><span data-i18n="set.model"></span><input id="sModel" autocomplete="off" spellcheck="false"></label>
+    <label class="row" id="rowBaseURL"><span data-i18n="set.baseURL"></span><input id="sBaseURL" autocomplete="off" spellcheck="false"></label>
+    <label class="row" id="rowAPIKey"><span data-i18n="set.apiKey"></span><input id="sAPIKey" type="password" autocomplete="off"></label>
   </fieldset></div>
 </form>
 <footer>
   <div id="lookupBar">
-    <div class="group-inline"><span><kbd>↵</kbd>Search</span><span><kbd>esc</kbd>Close</span></div>
+    <div class="group-inline"><span data-i18n="footer.search"><kbd>↵</kbd>Search</span><span data-i18n="footer.close"><kbd>esc</kbd>Close</span></div>
     <div class="group-inline">
-      <button id="gear" title="Settings (⌘,)">Settings<kbd>⌘,</kbd></button>
+      <button id="gear" data-i18n="footer.settings" data-i18n-title="footer.settingsTitle"><kbd>⌘,</kbd></button>
     </div>
   </div>
   <div id="settingsBar" hidden>
     <p id="settingsErr" role="alert"></p>
-    <div class="group-inline"><button type="button" id="sCancel">Cancel<kbd>esc</kbd></button><button type="submit" form="settings" class="primary">Save<kbd>⌘S</kbd></button></div>
+    <div class="group-inline"><button type="button" id="sCancel" data-i18n="footer.cancel"><kbd>esc</kbd></button><button type="submit" form="settings" class="primary" data-i18n="footer.save"><kbd>⌘S</kbd></button></div>
   </div>
 </footer>
 </body>
