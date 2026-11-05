@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"time"
 
+	"translator-overlay/internal/adapters/httpstatus"
 	"translator-overlay/internal/lookup"
 )
 
@@ -53,15 +54,14 @@ func (c Client) Lookup(ctx context.Context, log *slog.Logger, word string) ([]lo
 		return nil, fmt.Errorf("dictionary: %w: %w", lookup.ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusOK:
-	case resp.StatusCode == http.StatusNotFound:
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
 		return nil, nil
-	case resp.StatusCode == http.StatusTooManyRequests:
-		return nil, fmt.Errorf("dictionary: %w", lookup.ErrRateLimited)
-	case resp.StatusCode >= http.StatusInternalServerError:
-		return nil, fmt.Errorf("dictionary: %w: %s", lookup.ErrUnavailable, resp.Status)
 	default:
+		if kind := httpstatus.Kind(resp.StatusCode); kind != nil {
+			return nil, fmt.Errorf("dictionary: %w: %s", kind, resp.Status)
+		}
 		return nil, fmt.Errorf("dictionary: %s", resp.Status)
 	}
 	var wire []wireEntry

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"translator-overlay/internal/adapters/httpstatus"
 	"translator-overlay/internal/lookup"
 )
 
@@ -74,7 +75,7 @@ func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user stri
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		kind := statusKind(resp.StatusCode)
+		kind := httpstatus.Kind(resp.StatusCode)
 		if resp.StatusCode == http.StatusNotFound {
 			return fmt.Errorf("model %q not found at %s (Ollama: `ollama pull %s`): %w: %s", c.model, c.baseURL, c.model, kind, bytes.TrimSpace(msg))
 		}
@@ -104,19 +105,4 @@ func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user stri
 		}
 	}
 	return sc.Err()
-}
-
-// statusKind maps an HTTP status to a lookup error kind, nil when none fits.
-func statusKind(code int) error {
-	switch {
-	case code == http.StatusNotFound:
-		return lookup.ErrModelNotFound
-	case code == http.StatusUnauthorized, code == http.StatusForbidden:
-		return lookup.ErrAuth
-	case code == http.StatusTooManyRequests:
-		return lookup.ErrRateLimited
-	case code >= http.StatusInternalServerError:
-		return lookup.ErrUnavailable
-	}
-	return nil
 }

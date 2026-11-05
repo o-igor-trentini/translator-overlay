@@ -1,12 +1,11 @@
 package config
 
 import (
-	"encoding/json/v2"
-	"errors"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+
+	"translator-overlay/internal/jsonfile"
 )
 
 // Config is edited from the overlay's settings view and saved as JSON.
@@ -52,14 +51,7 @@ func Load() (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	b, err := os.ReadFile(p)
-	if errors.Is(err, fs.ErrNotExist) {
-		return c, nil
-	}
-	if err != nil {
-		return c, err
-	}
-	return c, json.Unmarshal(b, &c)
+	return c, jsonfile.Read(p, &c)
 }
 
 // Save writes the config owner-only, since it may hold an API key.
@@ -68,12 +60,5 @@ func (c Config) Save() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return err
-	}
-	b, err := json.Marshal(c)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(p, b, 0o600)
+	return jsonfile.Write(p, c)
 }

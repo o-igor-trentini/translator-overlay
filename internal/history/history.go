@@ -3,16 +3,12 @@
 package history
 
 import (
-	"encoding/json/v2"
-	"errors"
-	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 
+	"translator-overlay/internal/jsonfile"
 	"translator-overlay/internal/lookup"
 )
 
@@ -39,14 +35,7 @@ func ExplainKey(prompt, lang, length string) string { return prompt + "/" + lang
 // também dá um Store vazio e utilizável, junto com o erro.
 func Load(path string, limit int) (*Store, error) {
 	s := &Store{path: path, limit: limit}
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return s, err
-	}
-	if err := json.Unmarshal(b, &s.entries); err != nil {
+	if err := jsonfile.Read(path, &s.entries); err != nil {
 		s.entries = nil
 		return s, err
 	}
@@ -128,13 +117,4 @@ func (s *Store) trim() {
 	}
 }
 
-func (s *Store) save() error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return err
-	}
-	b, err := json.Marshal(s.entries)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(s.path, b, 0o600)
-}
+func (s *Store) save() error { return jsonfile.Write(s.path, s.entries) }
