@@ -147,6 +147,7 @@ const settings = {
   autostart: false,
   config: {
     shortcut: "Option+Space",
+    logLevel: "INFO",
     dictionary: true,
     aiEnabled: true,
     explainLength: "short",
@@ -172,6 +173,8 @@ test("ajustes: carrega, edita e salva", async ({ page }) => {
   await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", "claude-haiku-5-5");
   await page.getByLabel("Model").fill("  claude-haiku-5-5  ");
   await page.getByRole("radio", { name: "Long" }).check();
+  await expect(page.getByLabel("Log level")).toHaveValue("INFO");
+  await page.getByLabel("Log level").selectOption("DEBUG");
   await page.getByRole("button", { name: "Save" }).click();
 
   expect(await emitted(page, "settings:save")).toEqual([
@@ -180,6 +183,7 @@ test("ajustes: carrega, edita e salva", async ({ page }) => {
       config: {
         ...settings.config,
         shortcut: "Ctrl+Option+T",
+        logLevel: "DEBUG",
         explainLength: "long",
         ai: { provider: "anthropic", model: "claude-haiku-5-5", baseURL: "", apiKey: "" },
       },

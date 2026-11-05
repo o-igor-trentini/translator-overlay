@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,7 +12,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	saved := Default()
-	saved.Shortcut, saved.Dictionary = "Ctrl+T", false
+	saved.Shortcut, saved.Dictionary, saved.LogLevel = "Ctrl+T", false, slog.LevelDebug
 
 	partial := Default()
 	partial.Shortcut = "Ctrl+T"
@@ -34,6 +35,14 @@ func TestLoad(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte(`{"shortcut":"Ctrl+T"}`), 0o600))
 			},
 			want: partial,
+		},
+		{
+			name: "log level is read by name",
+			setup: func(t *testing.T, path string) {
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, []byte(`{"logLevel":"WARN"}`), 0o600))
+			},
+			want: func() Config { c := Default(); c.LogLevel = slog.LevelWarn; return c }(),
 		},
 	}
 	for _, tt := range tests {

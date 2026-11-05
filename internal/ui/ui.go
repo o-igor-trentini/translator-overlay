@@ -66,10 +66,11 @@ type Player interface {
 }
 
 type overlay struct {
-	log    *slog.Logger
-	app    *application.App
-	newLLM func(config.AI) (lookup.LLM, error)
-	toggle func()
+	log      *slog.Logger
+	logLevel *slog.LevelVar
+	app      *application.App
+	newLLM   func(config.AI) (lookup.LLM, error)
+	toggle   func()
 
 	saveMu sync.Mutex // one settings save at a time
 
@@ -150,10 +151,11 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	o.mu.Lock()
 	o.cfg, o.svc = c, svc
 	o.mu.Unlock()
+	o.logLevel.Set(c.LogLevel)
 	if err := c.Save(); err != nil {
 		return err
 	}
-	log.Info("settings saved", "provider", c.AI.Provider, "shortcut", c.Shortcut)
+	log.Info("settings saved", "provider", c.AI.Provider, "shortcut", c.Shortcut, "log_level", c.LogLevel)
 	return nil
 }
 
@@ -213,12 +215,13 @@ func (o *overlay) setLang(lang string) {
 
 // Deps is everything the overlay needs; the bootstrap package builds it.
 type Deps struct {
-	Log     *slog.Logger
-	Assets  fs.FS
-	Service lookup.Service // LLM may be nil when the AI config is invalid
-	NewLLM  func(config.AI) (lookup.LLM, error)
-	Player  Player
-	Config  config.Config // Shortcut is a Wails accelerator, e.g. "Option+Space"
+	Log      *slog.Logger
+	LogLevel *slog.LevelVar // the settings view changes it while the app runs
+	Assets   fs.FS
+	Service  lookup.Service // LLM may be nil when the AI config is invalid
+	NewLLM   func(config.AI) (lookup.LLM, error)
+	Player   Player
+	Config   config.Config // Shortcut is a Wails accelerator, e.g. "Option+Space"
 	// DefaultShortcut replaces Config.Shortcut when the OS rejects it, so a bad
 	// saved shortcut can still be fixed from the settings view.
 	DefaultShortcut string
@@ -236,7 +239,7 @@ func Run(d Deps) error {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(d.Assets)},
 	})
-	o := &overlay{log: d.Log, app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM}
+	o := &overlay{log: d.Log, logLevel: d.LogLevel, app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:           "Translator Overlay",

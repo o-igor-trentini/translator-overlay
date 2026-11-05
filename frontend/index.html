@@ -108,6 +108,12 @@
   <div class="group">
     <label class="row"><span>Shortcut<small>Click, then press the new keys</small></span><input id="sShortcut" readonly placeholder="Press keys…"></label>
     <label class="row"><span>Open at login</span><input type="checkbox" role="switch" class="switch" id="sAutostart"></label>
+    <div class="row"><span><label for="sLogLevel">Log level</label><small id="logLevelHint">How much the app writes to its log</small></span><select id="sLogLevel" aria-describedby="logLevelHint">
+      <option value="ERROR">Errors only</option>
+      <option value="WARN">Warnings</option>
+      <option value="INFO">Normal</option>
+      <option value="DEBUG">Debug</option>
+    </select></div>
   </div>
   <h2>What to show</h2>
   <div class="group">
@@ -290,6 +296,7 @@
     const c = data.config;
     $("sShortcut").value = c.shortcut;
     $("sAutostart").checked = data.autostart;
+    $("sLogLevel").value = c.logLevel || "INFO";
     $("sDictionary").checked = c.dictionary;
     $("sAI").checked = c.aiEnabled;
     form.elements.explainLength.value = c.explainLength;
@@ -317,6 +324,7 @@
       config: {
         ...settings.config,
         shortcut: $("sShortcut").value,
+        logLevel: $("sLogLevel").value,
         dictionary: $("sDictionary").checked,
         aiEnabled: $("sAI").checked,
         explainLength: form.elements.explainLength.value,

@@ -80,6 +80,7 @@ Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou **Settings**), e a
 |---|---|
 | Atalho | `Option+Space` no macOS, `Ctrl+Shift+Space` nos outros sistemas (ainda não testados). Clique no campo e aperte a combinação; evite `Cmd+Shift+Space`, que no macOS 27 aciona a Siri |
 | Iniciar com o computador | desligado |
+| Nível de log (o que o app escreve no log: só erros, avisos, normal ou debug) | normal |
 | Busca no dicionário | ligada |
 | Explicação por IA | ligada |
 | Tamanho da explicação | longa (a curta traz só o significado principal e um exemplo) |

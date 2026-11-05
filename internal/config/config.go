@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 )
@@ -17,6 +18,9 @@ type Config struct {
 	Dictionary    bool   `json:"dictionary"` // dictionaryapi.dev lookup
 	AIEnabled     bool   `json:"aiEnabled"`  // AI explanation
 	AI            AI     `json:"ai"`
+	// Vai e volta do JSON como "DEBUG", "INFO", "WARN" ou "ERROR"; o zero é INFO,
+	// então arquivos antigos sem o campo continuam em INFO.
+	LogLevel slog.Level `json:"logLevel"`
 }
 
 // AI selects the LLM adapter; see NewLLM in internal/bootstrap for the providers.
