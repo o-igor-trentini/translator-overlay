@@ -21,10 +21,12 @@ func TestLookup(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
+
 		w.Write([]byte(`[{"word":"bloke","phonetic":"","phonetics":[{"audio":"x.mp3"},{"text":"/bləʊk/"}],"license":{"name":"x"},
 			"meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"A man, a fellow.","example":"He's a nice bloke."}],"synonyms":["guy"]}]}]`))
 	}))
 	defer srv.Close()
+
 	c := Client{BaseURL: srv.URL + "/"}
 
 	tests := []struct {
@@ -58,6 +60,7 @@ func TestLookup(t *testing.T) {
 
 func TestLookupErrors(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name      string
 		statuses  []int // resposta de cada tentativa, em ordem
@@ -71,7 +74,9 @@ func TestLookupErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			var calls atomic.Int32
+
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(tt.statuses[calls.Add(1)-1])
 				w.Write([]byte(`[]`))
@@ -84,6 +89,7 @@ func TestLookupErrors(t *testing.T) {
 			} else {
 				assert.ErrorIs(t, err, tt.wantErr)
 			}
+
 			assert.Equal(t, tt.wantCalls, calls.Load())
 		})
 	}
@@ -93,16 +99,20 @@ var discard = slog.New(slog.DiscardHandler)
 
 func TestLookupRetryLogs(t *testing.T) {
 	t.Parallel()
+
 	var calls atomic.Int32
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
 			w.WriteHeader(http.StatusBadGateway)
 		}
+
 		w.Write([]byte(`[]`))
 	}))
 	defer srv.Close()
 
 	var buf bytes.Buffer
+
 	log := slog.New(slog.NewJSONHandler(&buf, nil)).With("trace_id", "t1")
 	_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), log, "word")
 	require.NoError(t, err)
@@ -117,6 +127,7 @@ func TestLookupRetryLogs(t *testing.T) {
 
 func TestLookupUnreachable(t *testing.T) {
 	t.Parallel()
+
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close() // nada mais escutando
 

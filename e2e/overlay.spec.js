@@ -9,8 +9,10 @@ test.beforeEach(async ({ page }) => {
   await page.route("http://overlay.test/**", route => {
     const { pathname } = new URL(route.request().url());
     if (pathname === "/wails/runtime.js") return route.fulfill({ path: runtime });
+
     route.fulfill({ path: fileURLToPath(new URL("." + (pathname === "/" ? "/index.html" : pathname), frontend)) });
   });
+
   await page.goto("http://overlay.test/");
 });
 
@@ -48,6 +50,7 @@ test("busca fica em loading até o dicionário e a IA terminarem e mostra tudo d
   for (const text of ["MEAN", "ING: (substantivo, neutro) Um feliz ", "acaso.\nEXAMPLE: \"What ", "serendipity!\"\nPHRASE: by serendipity — por acaso"]) {
     await fire(page, "explain:chunk", { id: 1, text });
   }
+
   await expect(loading(page)).toBeVisible();
   await expect(page.locator("#dict")).toBeHidden();
   await expect(page.locator("#explainBox")).toBeHidden();
@@ -378,9 +381,12 @@ for (const tt of [
     await pickProvider(page, tt.provider);
     await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", tt.model);
     await expect(page.getByLabel("Server URL")).toBeVisible({ visible: !!tt.baseURL });
+
     if (tt.baseURL) await expect(page.getByLabel("Server URL")).toHaveAttribute("placeholder", tt.baseURL);
+
     const apiKey = page.getByLabel("API key", { exact: true });
     await expect(apiKey).toBeVisible({ visible: !!tt.apiKey });
+
     if (tt.apiKey) await expect(apiKey).toHaveAttribute("placeholder", tt.apiKey);
   });
 }
@@ -414,11 +420,14 @@ for (const uiLang of ["en", "pt"]) test(`nada passa da largura da janela (${uiLa
   const wide = () => page.evaluate(() =>
     [...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.outerHTML.slice(0, 60)),
   );
+
   for (const id of ["paneGeneral", "paneShow"]) {
     await page.locator(`#setNav [data-pane="${id}"]`).click();
     expect(await wide(), id).toEqual([]);
   }
+
   await page.locator('#setNav [data-pane="paneAI"]').click();
+
   for (const provider of ["ollama", "openai-compatible", "openai", "anthropic"]) {
     await pickProvider(page, provider);
     expect(await wide(), provider).toEqual([]);
@@ -427,6 +436,7 @@ for (const uiLang of ["en", "pt"]) test(`nada passa da largura da janela (${uiLa
 
 test("tema: claro e escuro fixam o color-scheme; sistema segue o macOS", async ({ page }) => {
   const scheme = () => page.evaluate(() => document.documentElement.style.colorScheme);
+
   for (const [theme, want] of [["dark", "dark"], ["light", "light"], ["system", ""], [undefined, ""]]) {
     await show(page, { theme });
     expect(await scheme(), String(theme)).toBe(want);

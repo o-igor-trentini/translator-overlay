@@ -32,6 +32,7 @@ func TestBuild(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("HOME", dir)            // macOS
 			t.Setenv("XDG_CONFIG_HOME", dir) // Linux
+
 			if tt.file != "" {
 				path, err := config.Path()
 				require.NoError(t, err)
@@ -40,11 +41,13 @@ func TestBuild(t *testing.T) {
 			}
 
 			level := new(slog.LevelVar)
+
 			deps, err := build(slog.New(slog.DiscardHandler), level, fstest.MapFS{})
 			if tt.wantErr {
 				assert.Error(t, err)
 				return
 			}
+
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantLvl, level.Level())
 			assert.Equal(t, tt.wantLLM, deps.Service.LLM != nil)
@@ -59,6 +62,7 @@ func TestBuild(t *testing.T) {
 
 func TestNewLoggerFollowsLevel(t *testing.T) {
 	t.Parallel()
+
 	level := new(slog.LevelVar)
 	log := newLogger(level)
 	assert.False(t, log.Enabled(t.Context(), slog.LevelDebug))

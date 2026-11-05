@@ -11,6 +11,7 @@ import (
 
 func TestKind(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name string
 		code int

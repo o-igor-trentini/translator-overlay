@@ -26,18 +26,24 @@ const providers = {
 // Um painel por vez; o botão da barra lateral marca qual está aberto.
 function showPane(id) {
   for (const p of form.querySelectorAll(".pane")) p.hidden = p.id !== id;
+
   for (const b of $("setNav").querySelectorAll("button")) b.setAttribute("aria-current", b.dataset.pane === id);
 }
 
 export function showSettings(on) {
   form.hidden = $("settingsBar").hidden = !on;
   $("search").hidden = document.querySelector("main").hidden = $("lookupBar").hidden = on;
-  if (on) {
-    showPane("paneGeneral");
-    err.textContent = "";
-    Object.assign($("sClearHistory"), { textContent: t("set.clear"), disabled: false });
-    wails.Events.Emit(ev.settingsGet);
-  } else $("q").focus();
+
+  if (!on) {
+    $("q").focus();
+
+    return;
+  }
+
+  showPane("paneGeneral");
+  err.textContent = "";
+  Object.assign($("sClearHistory"), { textContent: t("set.clear"), disabled: false });
+  wails.Events.Emit(ev.settingsGet);
 }
 
 function providerHints() {
@@ -49,7 +55,9 @@ function providerHints() {
   $("rowAPIKey").hidden = !p.key;
 }
 
-const aiToggled = () => { $("aiOpts").disabled = $("aiGroup").disabled = !$("sAI").checked; };
+const aiToggled = () => {
+  $("aiOpts").disabled = $("aiGroup").disabled = !$("sAI").checked;
+};
 
 wails.Events.On(ev.settings, ({ data }) => {
   settings = data;
@@ -71,13 +79,19 @@ wails.Events.On(ev.settings, ({ data }) => {
   providerHints();
   aiToggled();
 });
+
 // O Go manda um código; erro sem código traz o texto técnico em detail.
 wails.Events.On(ev.settingsError, ({ data }) => {
   err.textContent = data.code ? t("set.err." + data.code) : t("set.err.failed", { detail: data.detail });
 });
-wails.Events.On(ev.settingsSaved, ({ data }) => { applyShown(data); showSettings(false); });
+
+wails.Events.On(ev.settingsSaved, ({ data }) => {
+  applyShown(data);
+  showSettings(false);
+});
 
 $("sClearHistory").addEventListener("click", () => wails.Events.Emit(ev.historyClear));
+
 wails.Events.On(ev.historyCleared, () => {
   state.recent = [];
   renderRecent();
@@ -86,17 +100,31 @@ wails.Events.On(ev.historyCleared, () => {
 });
 
 for (const r of form.elements.provider) r.addEventListener("change", providerHints);
-$("setNav").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showPane(b.dataset.pane); });
+
+$("setNav").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (b) showPane(b.dataset.pane);
+});
+
 // Campo inválido num painel escondido: o navegador não consegue focá-lo, então abre o painel antes.
 form.addEventListener("invalid", e => showPane(e.target.closest(".pane").id), true);
 $("sAI").addEventListener("change", aiToggled);
-form.addEventListener("input", () => { err.textContent = ""; });
+form.addEventListener("input", () => {
+  err.textContent = "";
+});
 $("gear").addEventListener("click", () => showSettings(true));
 $("sCancel").addEventListener("click", () => showSettings(false));
+
 form.addEventListener("submit", e => {
   e.preventDefault();
   err.textContent = "";
-  if ($("sShortcut").value === siriShortcut) return err.textContent = t("set.siri");
+
+  if ($("sShortcut").value === siriShortcut) {
+    err.textContent = t("set.siri");
+
+    return;
+  }
+
   wails.Events.Emit(ev.settingsSave, {
     autostart: $("sAutostart").checked,
     config: {
@@ -110,7 +138,12 @@ form.addEventListener("submit", e => {
       explainLang: form.elements.explainLang.value,
       uiLang: form.elements.uiLang.value,
       theme: form.elements.theme.value,
-      ai: { provider: form.elements.provider.value, model: $("sModel").value.trim(), baseURL: $("sBaseURL").value.trim(), apiKey: $("sAPIKey").value.trim() },
+      ai: {
+        provider: form.elements.provider.value,
+        model: $("sModel").value.trim(),
+        baseURL: $("sBaseURL").value.trim(),
+        apiKey: $("sAPIKey").value.trim(),
+      },
     },
   });
 });
@@ -121,14 +154,20 @@ const keyName = code =>
   /^Digit\d$/.test(code) ? code.slice(5) :
   /^F\d{1,2}$/.test(code) ? code :
   { Space: "Space", Enter: "Enter", Tab: "Tab", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down" }[code];
+
 $("sShortcut").addEventListener("keydown", e => {
   if (e.key === "Escape") return;
+
   e.preventDefault();
+
   const key = keyName(e.code);
   const mods = [e.ctrlKey && "Ctrl", e.altKey && "Option", e.metaKey && "Cmd", e.shiftKey && "Shift"].filter(Boolean);
+
   // Enquanto grava, o campo engole tudo: Cmd+S ou Cmd+, aqui viram atalho, não ação.
   e.stopPropagation();
+
   if (!key || !mods.length) return;
+
   $("sShortcut").value = [...mods, key].join("+");
   err.textContent = $("sShortcut").value === siriShortcut ? t("set.siri") : "";
 });

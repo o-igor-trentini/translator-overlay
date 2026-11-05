@@ -8,8 +8,9 @@ Como o projeto é organizado e as regras para mudar o código. Instalação e us
 make            # lista os alvos
 make run        # sobe o Ollama, compila e roda o overlay
 make test       # todos os testes
-make test-go    # go vet + go test
+make test-go    # go vet + wsl (espaçamento) + go test
 make test-e2e   # testes da interface (Playwright)
+make fmt        # aplica gofmt e o espaçamento do wsl no Go
 ```
 
 Os testes em `e2e/` abrem o `frontend/` no WebKit (o mesmo motor do app no macOS), no tamanho da janela, com um `/wails/runtime.js` falso (`e2e/wails-runtime.js`). O teste simula o Go disparando eventos com `window.__wails.fire` e confere o que a UI emitiu em `window.__wails.emitted`. Não precisam do app, do Wails nem do Ollama.
@@ -58,6 +59,30 @@ As saídas de log ficam em `internal/bootstrap/logger.go`: hoje só stdout. Para
 - Orçamento zero: a IA padrão é o Ollama local. APIs pagas entram só como adapters opcionais.
 
 ## Diretrizes
+
+### Formatação
+
+Vale para Go e JS. O objetivo é separar o código em blocos que se leem de uma vez. No Go, o `make fmt` aplica e o `make test-go` cobra (linter `wsl`); no JS, é à mão.
+
+- Linha em branco antes e depois de cada bloco (`if`, `for`, `switch`, `select`, função anônima de várias linhas), salvo quando ele abre ou fecha o escopo.
+- Declarações seguidas ficam juntas, sem linha em branco entre elas, e separadas do resto por uma linha em branco.
+- A variável usada pelo bloco é declarada logo acima dele, sem linha em branco; as outras ficam no grupo de cima.
+- `return` depois de um bloco ganha linha em branco antes.
+
+```go
+lang = NormalizeLang(lang)
+phrase := IsPhrase(word)
+short := length == LengthShort
+
+prompt, label := systemPrompt(lang, short), "Word"
+if phrase {
+	prompt, label = phrasePrompt(lang, short), "Expression"
+}
+
+user := fmt.Sprintf("%s: %s\nAnswer in %s.", label, word, langNames[lang])
+
+return s.LLM.Stream(ctx, log, prompt, user, onText)
+```
 
 ### Comentários
 

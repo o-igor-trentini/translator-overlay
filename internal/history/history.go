@@ -43,7 +43,9 @@ func Load(path string, limit int) (*Store, error) {
 		s.entries = nil
 		return s, err
 	}
+
 	s.trim()
+
 	return s, nil
 }
 
@@ -54,6 +56,7 @@ func (s *Store) index(word string) int {
 			return i
 		}
 	}
+
 	return -1
 }
 
@@ -61,9 +64,11 @@ func (s *Store) index(word string) int {
 func (s *Store) Get(word string) (Entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if i := s.index(word); i >= 0 {
 		return s.entries[i], true
 	}
+
 	return Entry{}, false
 }
 
@@ -71,44 +76,54 @@ func (s *Store) Get(word string) (Entry, bool) {
 func (s *Store) Update(word string, fn func(*Entry)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	e := Entry{}
 	if i := s.index(word); i >= 0 {
 		e = s.entries[i]
 		s.entries = slices.Delete(s.entries, i, i+1)
 	}
+
 	e.Word = word
 	// Mapa novo: quem recebeu uma cópia por Get não vê a mudança no meio da leitura.
 	e.Explain = maps.Clone(e.Explain)
 	if e.Explain == nil {
 		e.Explain = map[string]string{}
 	}
+
 	e.DictTr = maps.Clone(e.DictTr)
 	if e.DictTr == nil {
 		e.DictTr = map[lookup.Lang][]string{}
 	}
+
 	if fn != nil {
 		fn(&e)
 	}
+
 	s.entries = slices.Insert(s.entries, 0, e)
 	s.trim()
+
 	return s.save()
 }
 
 func (s *Store) Words() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	words := make([]string, len(s.entries))
 	for i, e := range s.entries {
 		words[i] = e.Word
 	}
+
 	return words
 }
 
 func (s *Store) SetLimit(n int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.limit = n
 	s.trim()
+
 	return s.save()
 }
 
@@ -116,18 +131,23 @@ func (s *Store) SetLimit(n int) error {
 func (s *Store) Remove(word string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	i := s.index(word)
 	if i < 0 {
 		return nil
 	}
+
 	s.entries = slices.Delete(s.entries, i, i+1)
+
 	return s.save()
 }
 
 func (s *Store) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.entries = nil
+
 	return s.save()
 }
 

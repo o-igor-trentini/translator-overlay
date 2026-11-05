@@ -122,6 +122,7 @@ type overlay struct {
 func (o *overlay) shown() Shown {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+
 	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Theme: o.cfg.Theme, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
 }
 
@@ -133,10 +134,12 @@ func (o *overlay) settings() Settings {
 	o.mu.Lock()
 	cfg := o.cfg
 	o.mu.Unlock()
+
 	on, err := o.autostart.IsEnabled()
 	if err != nil {
 		o.log.Warn("autostart status unknown", "err", err)
 	}
+
 	return Settings{Config: cfg, Autostart: on, Defaults: config.ProviderDefaults}
 }
 
@@ -144,23 +147,29 @@ func (o *overlay) settings() Settings {
 func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	o.saveMu.Lock()
 	defer o.saveMu.Unlock()
+
 	c := s.Config
 	if !c.Dictionary && !c.AIEnabled {
 		return errNoSections
 	}
+
 	if c.ExplainLength != lookup.LengthShort && c.ExplainLength != lookup.LengthLong {
 		return errLength
 	}
+
 	if c.Shortcut == "" {
 		return errNoShortcut
 	}
+
 	if c.HistorySize < config.MinHistorySize || c.HistorySize > config.MaxHistorySize {
 		return errHistorySize
 	}
+
 	c.ExplainLang = lookup.NormalizeLang(c.ExplainLang)
 	if c.UILang != lookup.LangPT {
 		c.UILang = lookup.LangEN
 	}
+
 	if c.Theme != config.ThemeLight && c.Theme != config.ThemeDark {
 		c.Theme = config.ThemeSystem
 	}
@@ -174,23 +183,28 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 		if err != nil {
 			return err
 		}
+
 		svc.LLM = llm
 	}
+
 	// Not under o.mu: Register runs on the main thread, where toggle takes o.mu.
 	if c.Shortcut != old.Shortcut {
 		if err := o.registerShortcut(c.Shortcut); err != nil {
 			return err
 		}
+
 		if err := o.shortcuts.Unregister(old.Shortcut); err != nil {
 			log.Warn("unregister old shortcut failed", "shortcut", old.Shortcut, "err", err)
 		}
 	}
+
 	if on, err := o.autostart.IsEnabled(); err != nil || on != s.Autostart {
 		if s.Autostart {
 			err = o.autostart.Enable()
 		} else {
 			err = o.autostart.Disable()
 		}
+
 		if err != nil {
 			return fmt.Errorf("launch at login: %w", err)
 		}
@@ -200,15 +214,19 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	o.cfg, o.svc = c, svc
 	o.mu.Unlock()
 	o.logLevel.Set(c.LogLevel)
+
 	if c.HistorySize != old.HistorySize {
 		if err := o.history.SetLimit(c.HistorySize); err != nil {
 			log.Warn("save history failed", "err", err)
 		}
 	}
+
 	if err := c.Save(); err != nil {
 		return err
 	}
+
 	log.Info("settings saved", "provider", c.AI.Provider, "shortcut", c.Shortcut, "log_level", c.LogLevel)
+
 	return nil
 }
 
@@ -217,8 +235,10 @@ func (o *overlay) clearHistory() {
 	if err := o.history.Clear(); err != nil {
 		log.Error("clear history failed", "err", err)
 		o.emit(evSettingsError, settingsError(errClearHistory))
+
 		return
 	}
+
 	log.Info("history cleared")
 	o.emit(evHistoryCleared)
 }
@@ -228,8 +248,10 @@ func (o *overlay) save(s Settings) {
 	if err := o.saveSettings(log, s); err != nil {
 		log.Warn("settings rejected", "err", err)
 		o.emit(evSettingsError, settingsError(err))
+
 		return
 	}
+
 	o.emit(evSettingsSaved, o.shown())
 }
 
@@ -238,10 +260,12 @@ func (o *overlay) lookup(req LookupRequest) {
 	if word == "" {
 		return
 	}
+
 	o.mu.Lock()
 	if o.cancel != nil {
 		o.cancel()
 	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	o.cancel = cancel
 	svc, cfg := o.svc, o.cfg
@@ -251,37 +275,48 @@ func (o *overlay) lookup(req LookupRequest) {
 	cached, _ := o.history.Get(word)
 	lang := lookup.NormalizeLang(req.Lang)
 	phrase := lookup.IsPhrase(word)
+
 	version := lookup.PromptVersion
 	if phrase {
 		version = lookup.PhrasePromptVersion
 	}
+
 	key := history.ExplainKey(version, lang, cfg.ExplainLength)
 	// Toda busca entra no topo da lista, mesmo antes (ou sem) resultado para guardar.
 	o.saveHistory(log, word, nil)
-	var wg sync.WaitGroup
-	var notEnglish atomic.Bool
+
+	var (
+		wg         sync.WaitGroup
+		notEnglish atomic.Bool
+	)
 	// O dicionário não tem frases: elas ficam só com a IA.
 	if cfg.Dictionary && !phrase {
 		// A IA só traduz quando a explicação está ligada: desligada, ela pode nem estar rodando.
 		translate := cfg.AIEnabled && svc.LLM != nil && lang != lookup.LangEN
+
 		wg.Go(func() { o.define(ctx, log.With("op", "define"), svc, req.ID, word, lang, translate, cached) })
 	}
+
 	if cfg.AIEnabled {
 		text := cached.Explain[key]
 		if req.Fresh {
 			text = ""
 		}
+
 		wg.Go(func() {
 			notEnglish.Store(o.explain(ctx, log.With("op", "explain", "provider", cfg.AI.Provider), svc, req, word, cfg.ExplainLength, key, text))
 		})
 	}
+
 	// Remove só depois das duas: o define (ou a tradução) ainda pode gravar a
 	// palavra no histórico e trazê-la de volta.
 	go func() {
 		wg.Wait()
+
 		if !notEnglish.Load() {
 			return
 		}
+
 		if err := o.history.Remove(word); err != nil {
 			log.Warn("remove from history failed", "err", err)
 		}
@@ -302,31 +337,38 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 		log.Debug("cache hit")
 	} else {
 		var err error
+
 		entries, err = svc.Define(ctx, log, word)
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Error("lookup failed", "err", err)
 				o.emit(evDictResult, DictResult{ID: id, Error: friendly(err, dictCodes)})
 			}
+
 			return
 		}
+
 		if len(entries) > 0 {
 			o.saveHistory(log, word, func(e *history.Entry) { e.Dict = entries })
 		}
 	}
+
 	res := DictResult{ID: id}
 	if len(entries) > 0 {
 		res.Word, res.Phonetic = entries[0].Word, entries[0].Phonetic
 	}
+
 	senses := lookup.Senses(entries)
 	for i := range senses {
 		senses[i].PartOfSpeech = lookup.PartOfSpeech(senses[i].PartOfSpeech, lang)
 	}
+
 	res.Senses = senses
 	if !translate || len(senses) == 0 {
 		o.emit(evDictResult, res)
 		return
 	}
+
 	// Tradução guardada de outra regra de Senses não serve: o tamanho não bate.
 	defs := cached.DictTr[lang]
 	if len(defs) != len(senses) {
@@ -334,22 +376,29 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 		for i, s := range senses {
 			texts[i] = s.Definition
 		}
+
 		var err error
+
 		defs, err = svc.Translate(ctx, log.With("op", "translate"), texts, lang)
 		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
+
 			// Sem tradução, as definições em inglês ainda servem.
 			log.Warn("translate definitions failed", "err", err)
 			o.emit(evDictResult, res)
+
 			return
 		}
+
 		o.saveHistory(log, word, func(e *history.Entry) { e.DictTr[lang] = defs })
 	}
+
 	for i := range senses {
 		senses[i].Definition = defs[i]
 	}
+
 	o.emit(evDictResult, res)
 }
 
@@ -360,31 +409,40 @@ func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Serv
 		log.Debug("cache hit")
 		o.emit(evExplainChunk, ExplainChunk{ID: req.ID, Text: cached})
 		o.emit(evExplainEnd, ExplainEnd{ID: req.ID})
+
 		return false
 	}
+
 	var text strings.Builder
+
 	err := svc.Explain(ctx, log, word, req.Lang, length, func(chunk string) {
 		text.WriteString(chunk)
 		o.emit(evExplainChunk, ExplainChunk{ID: req.ID, Text: chunk})
 	})
 	end := ExplainEnd{ID: req.ID}
+
 	if err != nil && ctx.Err() == nil {
 		log.Error("lookup failed", "err", err)
 		end.Error = friendly(err, aiCodes)
 	}
+
 	if err == nil {
 		if lang, ok := lookup.NotEnglish(text.String()); ok {
 			log.Info("not english", "not_english", lang)
 			end.NotEnglish, end.Language = true, lang
 			o.emit(evExplainEnd, end)
+
 			return true
 		}
 	}
+
 	// Busca cancelada ou com erro não grava texto pela metade.
 	if err == nil && text.Len() > 0 {
 		o.saveHistory(log, word, func(e *history.Entry) { e.Explain[key] = text.String() })
 	}
+
 	o.emit(evExplainEnd, end)
+
 	return false
 }
 
@@ -392,6 +450,7 @@ func (o *overlay) registerShortcut(shortcut string) error {
 	if err := o.shortcuts.Register(shortcut, o.toggle); err != nil {
 		return fmt.Errorf("shortcut %q: %w", shortcut, err)
 	}
+
 	return nil
 }
 
@@ -451,11 +510,13 @@ func Run(d Deps) error {
 		win.Hide()
 		player.Resume()
 	}
+
 	o.toggle = func() {
 		if win.IsVisible() {
 			hide()
 			return
 		}
+
 		player.PauseIfPlaying()
 		win.Show()
 		win.Focus()
@@ -465,11 +526,14 @@ func Run(d Deps) error {
 		if shortcut == d.DefaultShortcut {
 			return err
 		}
+
 		d.Log.Warn("shortcut rejected, using default", "shortcut", shortcut, "default", d.DefaultShortcut, "err", err)
+
 		shortcut = d.DefaultShortcut
 		if err := o.registerShortcut(shortcut); err != nil {
 			return err
 		}
+
 		o.cfg.Shortcut = shortcut // settings show what actually works
 	}
 
@@ -488,6 +552,7 @@ func Run(d Deps) error {
 	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { hide() })
 
 	d.Log.Info("listening", "shortcut", shortcut)
+
 	return app.Run()
 }
 
@@ -530,6 +595,7 @@ func settingsError(err error) SettingsError {
 	if code, ok := settingsCodes[err]; ok {
 		return SettingsError{Code: code}
 	}
+
 	return SettingsError{Detail: err.Error()}
 }
 
@@ -541,5 +607,6 @@ func friendly(err error, codes map[error]string) string {
 			return code
 		}
 	}
+
 	return codes[nil]
 }

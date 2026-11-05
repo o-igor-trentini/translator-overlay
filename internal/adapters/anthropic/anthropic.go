@@ -28,8 +28,10 @@ func New(apiKey, model string, opts ...option.RequestOption) *Client {
 func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error {
 	log = log.WithGroup("anthropic").With("model", c.model)
 	start := time.Now()
+
 	log.Debug("stream started")
 	defer func() { log.Debug("stream ended", "duration", time.Since(start)) }()
+
 	stream := c.client.Messages.NewStreaming(ctx, sdk.MessageNewParams{
 		Model:        c.model,
 		MaxTokens:    4096,
@@ -38,6 +40,7 @@ func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user stri
 		Messages:     []sdk.MessageParam{sdk.NewUserMessage(sdk.NewTextBlock(user))},
 	})
 	defer stream.Close()
+
 	for stream.Next() {
 		if e, ok := stream.Current().AsAny().(sdk.ContentBlockDeltaEvent); ok {
 			if d, ok := e.Delta.AsAny().(sdk.TextDelta); ok {
@@ -45,16 +48,20 @@ func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user stri
 			}
 		}
 	}
+
 	err := stream.Err()
 	if err == nil || ctx.Err() != nil {
 		return err
 	}
+
 	kind := lookup.ErrUnavailable // sem resposta da API: rede, DNS, timeout
 	if apiErr, ok := errors.AsType[*sdk.Error](err); ok {
 		kind = httpstatus.Kind(apiErr.StatusCode)
 	}
+
 	if kind == nil {
 		return err
 	}
+
 	return fmt.Errorf("anthropic: %w: %w", kind, err)
 }

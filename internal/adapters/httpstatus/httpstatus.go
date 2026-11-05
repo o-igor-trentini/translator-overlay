@@ -20,5 +20,6 @@ func Kind(code int) error {
 	case code >= http.StatusInternalServerError: // inclui 529, API da Anthropic sobrecarregada
 		return lookup.ErrUnavailable
 	}
+
 	return nil
 }

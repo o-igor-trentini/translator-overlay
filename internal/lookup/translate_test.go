@@ -22,19 +22,24 @@ func (r *replyLLM) Stream(_ context.Context, _ *slog.Logger, _, user string, onT
 	if r.err != nil {
 		return r.err
 	}
+
 	onText(r.reply)
+
 	return nil
 }
 
 func TestSenses(t *testing.T) {
 	t.Parallel()
+
 	defs := func(n int) []Definition {
 		out := make([]Definition, n)
 		for i := range out {
 			out[i] = Definition{Definition: string(rune('a' + i))}
 		}
+
 		return out
 	}
+
 	tests := []struct {
 		name    string
 		entries []Entry
@@ -54,10 +59,12 @@ func TestSenses(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			var got []string
 			for _, s := range Senses(tt.entries) {
 				got = append(got, s.PartOfSpeech+":"+s.Definition)
 			}
+
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -65,6 +72,7 @@ func TestSenses(t *testing.T) {
 
 func TestPartOfSpeech(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name, pos string
 		lang      Lang
@@ -84,7 +92,9 @@ func TestPartOfSpeech(t *testing.T) {
 
 func TestTranslate(t *testing.T) {
 	t.Parallel()
+
 	boom := errors.New("boom")
+
 	tests := []struct {
 		name    string
 		llm     *replyLLM // nil: sem IA configurada
@@ -100,13 +110,16 @@ func TestTranslate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			var svc Service
 			if tt.llm != nil {
 				svc.LLM = tt.llm
 			}
+
 			got, err := svc.Translate(t.Context(), slog.New(slog.DiscardHandler), []string{"a man", "a guy"}, LangPT)
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.want, got)
+
 			if tt.llm != nil {
 				assert.Equal(t, "1. a man\n2. a guy\nTranslate into Brazilian Portuguese.", tt.llm.user)
 			}

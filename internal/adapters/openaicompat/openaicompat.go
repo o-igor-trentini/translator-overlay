@@ -46,8 +46,10 @@ type chunk struct {
 func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error {
 	log = log.WithGroup("openaicompat").With("model", c.model)
 	start := time.Now()
+
 	log.Debug("stream started")
 	defer func() { log.Debug("stream ended", "duration", time.Since(start)) }()
+
 	body, err := json.Marshal(struct {
 		Model    string    `json:"model"`
 		Stream   bool      `json:"stream"`
@@ -56,11 +58,14 @@ func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user stri
 	if err != nil {
 		return err
 	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
+
 	req.Header.Set("Content-Type", "application/json")
+
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	}
@@ -70,39 +75,49 @@ func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user stri
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+
 		return fmt.Errorf("can't reach %s, is the server running? (Ollama: `ollama serve`): %w: %w", c.baseURL, lookup.ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
+
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+
 		kind := httpstatus.Kind(resp.StatusCode)
 		if resp.StatusCode == http.StatusNotFound {
 			return fmt.Errorf("model %q not found at %s (Ollama: `ollama pull %s`): %w: %s", c.model, c.baseURL, c.model, kind, bytes.TrimSpace(msg))
 		}
+
 		if kind == nil {
 			return fmt.Errorf("%s: %s", resp.Status, bytes.TrimSpace(msg))
 		}
+
 		return fmt.Errorf("%s: %w: %s", resp.Status, kind, bytes.TrimSpace(msg))
 	}
 
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+
 	for sc.Scan() {
 		data, ok := strings.CutPrefix(sc.Text(), "data:")
 		if !ok {
 			continue // blank separators, comments, other SSE fields
 		}
+
 		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
 			return nil
 		}
+
 		var ch chunk
 		if err := json.Unmarshal([]byte(data), &ch); err != nil {
 			return fmt.Errorf("bad stream chunk: %w", err)
 		}
+
 		if len(ch.Choices) > 0 && ch.Choices[0].Delta.Content != "" {
 			onText(ch.Choices[0].Delta.Content)
 		}
 	}
+
 	return sc.Err()
 }

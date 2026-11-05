@@ -72,6 +72,7 @@ func Path() (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	return filepath.Join(dir, "translator-overlay", "config.json"), nil
 }
 
@@ -86,10 +87,12 @@ func Default() Config {
 // Load returns Default when no file exists yet; fields missing from the file keep their defaults.
 func Load() (Config, error) {
 	c := Default()
+
 	p, err := Path()
 	if err != nil {
 		return c, err
 	}
+
 	return c, jsonfile.Read(p, &c)
 }
 
@@ -99,5 +102,6 @@ func (c Config) Save() error {
 	if err != nil {
 		return err
 	}
+
 	return jsonfile.Write(p, c)
 }

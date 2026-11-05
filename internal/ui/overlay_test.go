@@ -28,23 +28,29 @@ import (
 // O Go e o frontend precisam usar os mesmos nomes de evento.
 func TestEventsMatchFrontend(t *testing.T) {
 	t.Parallel()
+
 	f, err := parser.ParseFile(token.NewFileSet(), "events.go", nil, 0)
 	require.NoError(t, err)
+
 	var goNames []string
+
 	ast.Inspect(f, func(n ast.Node) bool {
 		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 			s, _ := strconv.Unquote(lit.Value)
 			goNames = append(goNames, s)
 		}
+
 		return true
 	})
 
 	src, err := os.ReadFile("../../frontend/js/events.js")
 	require.NoError(t, err)
+
 	var jsNames []string
 	for _, m := range regexp.MustCompile(`:\s*"([^"]+)"`).FindAllStringSubmatch(string(src), -1) {
 		jsNames = append(jsNames, m[1])
 	}
+
 	require.NotEmpty(t, goNames)
 	assert.ElementsMatch(t, goNames, jsNames)
 }
@@ -63,23 +69,29 @@ type recorder struct {
 func (r *recorder) emit(name string, data ...any) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	var d any
 	if len(data) > 0 {
 		d = data[0]
 	}
+
 	r.events = append(r.events, event{name, d})
+
 	return true
 }
 
 func (r *recorder) named(name string) []any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
 	var out []any
+
 	for _, e := range r.events {
 		if e.name == name {
 			out = append(out, e.data)
 		}
 	}
+
 	return out
 }
 
@@ -87,6 +99,7 @@ func (r *recorder) named(name string) []any {
 func (r *recorder) waitFor(t *testing.T, name string, n int) []any {
 	t.Helper()
 	require.Eventually(t, func() bool { return len(r.named(name)) >= n }, time.Second, time.Millisecond, name)
+
 	return r.named(name)
 }
 
@@ -101,7 +114,9 @@ type fakeDict struct {
 func (f *fakeDict) Lookup(context.Context, *slog.Logger, string) ([]lookup.Entry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	f.calls++
+
 	return f.entries, f.err
 }
 
@@ -118,20 +133,24 @@ func (f *fakeLLM) Stream(_ context.Context, _ *slog.Logger, system, _ string, on
 	if f.err != nil {
 		return f.err
 	}
+
 	if strings.Contains(system, "You translate") {
 		onText(f.translated)
 		return nil
 	}
+
 	f.mu.Lock()
 	f.explain++
 	f.mu.Unlock()
 	onText(f.text)
+
 	return nil
 }
 
 func (f *fakeLLM) explainCalls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+
 	return f.explain
 }
 
@@ -145,12 +164,14 @@ func (f *fakeAutostart) Enable() error {
 	if f.err == nil {
 		f.on = true
 	}
+
 	return f.err
 }
 func (f *fakeAutostart) Disable() error {
 	if f.err == nil {
 		f.on = false
 	}
+
 	return f.err
 }
 
@@ -163,7 +184,9 @@ func (f *fakeShortcuts) Register(acc string, _ func()) error {
 	if acc == f.reject {
 		return errors.New("rejected")
 	}
+
 	f.registered[acc] = true
+
 	return nil
 }
 
@@ -181,8 +204,10 @@ func newTestOverlay(t *testing.T, dict *fakeDict, llm lookup.LLM, cfg config.Con
 	t.Helper()
 	hist, err := history.Load(filepath.Join(t.TempDir(), "history.json"), 10)
 	require.NoError(t, err)
+
 	rec := &recorder{}
 	svc := lookup.Service{Dict: dict, LLM: llm}
+
 	return &overlay{
 		log:       slog.New(slog.DiscardHandler),
 		logLevel:  new(slog.LevelVar),
@@ -204,6 +229,7 @@ func TestLookup(t *testing.T) {
 
 	t.Run("word shows dictionary and explanation and saves both", func(t *testing.T) {
 		t.Parallel()
+
 		dict := &fakeDict{entries: bloke}
 		o, rec := newTestOverlay(t, dict, &fakeLLM{text: "MEANING: a man"}, cfg)
 		o.lookup(LookupRequest{ID: 1, Word: " bloke ", Lang: lookup.LangEN})
@@ -222,6 +248,7 @@ func TestLookup(t *testing.T) {
 
 	t.Run("phrase skips the dictionary", func(t *testing.T) {
 		t.Parallel()
+
 		dict := &fakeDict{entries: bloke}
 		o, rec := newTestOverlay(t, dict, &fakeLLM{text: "MEANING: boa sorte"}, cfg)
 		o.lookup(LookupRequest{ID: 1, Word: "break a leg", Lang: lookup.LangEN})
@@ -245,6 +272,7 @@ func TestLookup(t *testing.T) {
 
 	t.Run("sections turned off are not looked up", func(t *testing.T) {
 		t.Parallel()
+
 		off := cfg
 		off.Dictionary, off.AIEnabled = false, false
 		dict := &fakeDict{}
@@ -258,6 +286,7 @@ func TestLookup(t *testing.T) {
 
 func TestLookupCache(t *testing.T) {
 	t.Parallel()
+
 	cfg := config.Default()
 	cfg.ExplainLang = lookup.LangEN
 	key := history.ExplainKey(lookup.PromptVersion, lookup.LangEN, cfg.ExplainLength)
@@ -274,6 +303,7 @@ func TestLookupCache(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			dict, llm := &fakeDict{}, &fakeLLM{text: "new"}
 			o, rec := newTestOverlay(t, dict, llm, cfg)
 			require.NoError(t, o.history.Update("bloke", func(e *history.Entry) {
@@ -293,6 +323,7 @@ func TestLookupCache(t *testing.T) {
 
 func TestLookupErrors(t *testing.T) {
 	t.Parallel()
+
 	cfg := config.Default()
 	cfg.ExplainLang = lookup.LangEN
 
@@ -308,6 +339,7 @@ func TestLookupErrors(t *testing.T) {
 		o, rec := newTestOverlay(t, &fakeDict{}, &fakeLLM{err: fmt.Errorf("x: %w", lookup.ErrAuth)}, cfg)
 		o.lookup(LookupRequest{ID: 1, Word: "bloke"})
 		assert.Equal(t, ExplainEnd{ID: 1, Error: "auth"}, rec.waitFor(t, evExplainEnd, 1)[0])
+
 		e, _ := o.history.Get("bloke")
 		assert.Empty(t, e.Explain)
 	})
@@ -322,6 +354,7 @@ func TestLookupErrors(t *testing.T) {
 
 func TestLookupTranslatesDictionary(t *testing.T) {
 	t.Parallel()
+
 	cfg := config.Default() // explicação em pt
 
 	t.Run("only the translated result is sent, and saved", func(t *testing.T) {
@@ -348,6 +381,7 @@ func TestLookupTranslatesDictionary(t *testing.T) {
 			e.DictTr[lookup.LangPT] = []string{"Um sujeito."}
 		}))
 		o.lookup(LookupRequest{ID: 1, Word: "bloke", Lang: lookup.LangPT})
+
 		got := rec.waitFor(t, evDictResult, 1)
 		rec.waitFor(t, evExplainEnd, 1)
 		require.Len(t, rec.named(evDictResult), 1, "sem a versão em inglês antes")
@@ -367,6 +401,7 @@ func TestLookupTranslatesDictionary(t *testing.T) {
 
 func TestLookupNotEnglish(t *testing.T) {
 	t.Parallel()
+
 	cfg := config.Default()
 	// O dicionário acha a palavra e grava no histórico; mesmo assim ela sai.
 	o, rec := newTestOverlay(t, &fakeDict{entries: bloke}, &fakeLLM{text: "NOT_ENGLISH: português", translated: "1. Um homem."}, cfg)
@@ -385,11 +420,13 @@ func TestLookupNotEnglish(t *testing.T) {
 func validSettings() Settings {
 	c := config.Default()
 	c.Shortcut = "Option+Space"
+
 	return Settings{Config: c}
 }
 
 func TestSaveSettingsRejects(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name    string
 		edit    func(*Settings)
@@ -411,11 +448,14 @@ func TestSaveSettingsRejects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			s := validSettings()
+
 			o, rec := newTestOverlay(t, &fakeDict{}, &fakeLLM{}, s.Config)
 			if tt.newLLM != nil {
 				o.newLLM = tt.newLLM
 			}
+
 			tt.edit(&s)
 			o.save(s)
 			assert.Equal(t, []any{settingsError(tt.wantErr)}, rec.named(evSettingsError))
@@ -479,6 +519,7 @@ func TestSaveSettingsApplies(t *testing.T) {
 		off := s
 		off.Autostart = false
 		o.save(off)
+
 		errs := rec.named(evSettingsError)
 		assert.Equal(t, SettingsError{Detail: "launch at login: denied"}, errs[len(errs)-1])
 	})
@@ -512,6 +553,7 @@ func TestClearHistory(t *testing.T) {
 
 func TestSettingsAndShown(t *testing.T) {
 	t.Parallel()
+
 	cfg := config.Default()
 	o, _ := newTestOverlay(t, &fakeDict{}, &fakeLLM{}, cfg)
 	o.autostart.(*fakeAutostart).on = true

@@ -16,9 +16,11 @@ func Read(path string, v any) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
+
 	if err != nil {
 		return err
 	}
+
 	return json.Unmarshal(b, v)
 }
 
@@ -27,9 +29,11 @@ func Write(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
+
 	return os.WriteFile(path, b, 0o600)
 }

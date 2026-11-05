@@ -13,6 +13,7 @@ import (
 
 func TestUpdate(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name  string
 		limit int
@@ -29,9 +30,11 @@ func TestUpdate(t *testing.T) {
 			t.Parallel()
 			s, err := Load(filepath.Join(t.TempDir(), "history.json"), tt.limit)
 			require.NoError(t, err)
+
 			for _, w := range tt.words {
 				require.NoError(t, s.Update(w, nil))
 			}
+
 			assert.Equal(t, tt.want, s.Words())
 		})
 	}
@@ -41,7 +44,9 @@ func TestUpdateKeepsCachedData(t *testing.T) {
 	t.Parallel()
 	s, err := Load(filepath.Join(t.TempDir(), "history.json"), 10)
 	require.NoError(t, err)
+
 	dict := []lookup.Entry{{Word: "run"}}
+
 	require.NoError(t, s.Update("run", func(e *Entry) { e.Dict = dict }))
 	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("1", lookup.LangPT, lookup.LengthLong)] = "correr" }))
 
@@ -57,6 +62,7 @@ func TestUpdateKeepsCachedData(t *testing.T) {
 
 func TestRemove(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name   string
 		remove string
@@ -76,6 +82,7 @@ func TestRemove(t *testing.T) {
 
 			require.NoError(t, s.Remove(tt.remove))
 			assert.Equal(t, tt.want, s.Words())
+
 			reloaded, err := Load(path, 10)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, reloaded.Words(), "gravado no arquivo")
@@ -85,6 +92,7 @@ func TestRemove(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name    string
 		file    string // vazio: sem arquivo
@@ -100,16 +108,19 @@ func TestLoad(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			path := filepath.Join(t.TempDir(), "history.json")
 			if tt.file != "" {
 				require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
 			}
+
 			s, err := Load(path, tt.limit)
 			if tt.wantErr {
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
 			}
+
 			require.NotNil(t, s)
 			assert.Equal(t, tt.want, s.Words())
 		})
@@ -129,15 +140,18 @@ func TestPersistence(t *testing.T) {
 	assert.Equal(t, []string{"b", "a"}, reloaded.Words())
 	a, _ := reloaded.Get("a")
 	assert.Equal(t, "/a/", a.Dict[0].Phonetic)
+
 	b, _ := reloaded.Get("b")
 	assert.Equal(t, "bê", b.Explain["pt/short"])
 
 	require.NoError(t, reloaded.SetLimit(1))
+
 	trimmed, err := Load(path, 10)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"b"}, trimmed.Words(), "SetLimit grava o corte")
 
 	require.NoError(t, trimmed.Clear())
+
 	cleared, err := Load(path, 10)
 	require.NoError(t, err)
 	assert.Empty(t, cleared.Words(), "Clear grava o arquivo vazio")

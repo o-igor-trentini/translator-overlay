@@ -30,10 +30,12 @@ func Run(assets fs.FS) error {
 	log := newLogger(level)
 	// O que o Wails ou alguma lib mandar ao logger padrão cai nas mesmas saídas.
 	slog.SetDefault(log)
+
 	deps, err := build(log, level, assets)
 	if err != nil {
 		return err
 	}
+
 	return ui.Run(deps)
 }
 
@@ -42,22 +44,27 @@ func build(log *slog.Logger, level *slog.LevelVar, assets fs.FS) (ui.Deps, error
 	if err != nil {
 		return ui.Deps{}, fmt.Errorf("load config: %w", err)
 	}
+
 	level.Set(cfg.LogLevel)
 	// A bad AI config must not stop the app: it is fixed from the settings view.
 	llm, err := NewLLM(cfg.AI)
 	if err != nil {
 		log.Warn("AI disabled until fixed in settings", "provider", cfg.AI.Provider, "err", err)
 	}
+
 	cfgPath, err := config.Path()
 	if err != nil {
 		return ui.Deps{}, fmt.Errorf("history path: %w", err)
 	}
+
 	hist, err := history.Load(filepath.Join(filepath.Dir(cfgPath), "history.json"), cfg.HistorySize)
 	if err != nil {
 		log.Warn("history reset", "err", err)
 	}
+
 	plat := newPlatform(log)
 	cfg.Shortcut = cmp.Or(cfg.Shortcut, plat.defaultShortcut)
+
 	return ui.Deps{
 		Log:      log,
 		LogLevel: level,

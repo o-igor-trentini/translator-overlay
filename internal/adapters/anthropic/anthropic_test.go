@@ -22,13 +22,16 @@ var discard = slog.New(slog.DiscardHandler)
 // sse monta a resposta em streaming da Messages API.
 func sse(events ...string) string {
 	var b strings.Builder
+
 	for _, e := range events {
 		var v struct {
 			Type string `json:"type"`
 		}
+
 		_ = json.Unmarshal([]byte(e), &v)
 		b.WriteString("event: " + v.Type + "\ndata: " + e + "\n\n")
 	}
+
 	return b.String()
 }
 
@@ -39,9 +42,11 @@ func newClient(srv *httptest.Server) *Client {
 
 func TestStream(t *testing.T) {
 	t.Parallel()
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/v1/messages", r.URL.Path)
 		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
+
 		var req struct {
 			Model  string `json:"model"`
 			Stream bool   `json:"stream"`
@@ -49,12 +54,14 @@ func TestStream(t *testing.T) {
 				Text string `json:"text"`
 			} `json:"system"`
 		}
+
 		b, _ := io.ReadAll(r.Body)
 		if assert.NoError(t, json.Unmarshal(b, &req)) {
 			assert.Equal(t, "claude-haiku-5-5", req.Model)
 			assert.True(t, req.Stream)
 			assert.Equal(t, "sys", req.System[0].Text)
 		}
+
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(
 			`{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"usage":{"input_tokens":1,"output_tokens":0}}}`,
@@ -69,6 +76,7 @@ func TestStream(t *testing.T) {
 	defer srv.Close()
 
 	var got strings.Builder
+
 	err := newClient(srv).Stream(t.Context(), discard, "sys", "bloke", func(s string) { got.WriteString(s) })
 	require.NoError(t, err)
 	assert.Equal(t, "Hello", got.String())
@@ -76,6 +84,7 @@ func TestStream(t *testing.T) {
 
 func TestStreamErrors(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name   string
 		status int // 0: servidor fora do ar
@@ -90,6 +99,7 @@ func TestStreamErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tt.status)
@@ -100,6 +110,7 @@ func TestStreamErrors(t *testing.T) {
 			} else {
 				defer srv.Close()
 			}
+
 			err := newClient(srv).Stream(t.Context(), discard, "s", "u", func(string) {})
 			require.Error(t, err)
 			assert.ErrorIs(t, err, tt.kind)
@@ -111,10 +122,13 @@ func TestStreamErrors(t *testing.T) {
 // Busca cancelada pelo usuário volta sem erro de integração: a UI não mostra aviso.
 func TestStreamCanceled(t *testing.T) {
 	t.Parallel()
+
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
+
 	err := newClient(srv).Stream(ctx, discard, "s", "u", func(string) {})
 	assert.NotErrorIs(t, err, lookup.ErrUnavailable)
 }

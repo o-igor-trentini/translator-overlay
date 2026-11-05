@@ -21,16 +21,19 @@ type Sense struct {
 // consulta rápida, e menos linhas deixam a tradução pela IA mais rápida.
 func Senses(entries []Entry) []Sense {
 	var out []Sense
+
 	for _, e := range entries {
 		for _, m := range e.Meanings {
 			for i, d := range m.Definitions {
 				if i == 2 || len(out) == 4 {
 					break
 				}
+
 				out = append(out, Sense{PartOfSpeech: m.PartOfSpeech, Definition: d.Definition, Example: d.Example})
 			}
 		}
 	}
+
 	return out
 }
 
@@ -49,6 +52,7 @@ func PartOfSpeech(pos string, lang Lang) string {
 	if t, ok := partsOfSpeech[lang][pos]; ok {
 		return t
 	}
+
 	return pos
 }
 
@@ -62,37 +66,46 @@ func (s Service) Translate(ctx context.Context, log *slog.Logger, texts []string
 	if s.LLM == nil {
 		return nil, ErrNoLLM
 	}
+
 	lang = NormalizeLang(lang)
+
 	var in, out strings.Builder
 	for i, t := range texts {
 		fmt.Fprintf(&in, "%d. %s\n", i+1, t)
 	}
+
 	// Mesma armadilha do Explain: o idioma vai também na mensagem do usuário.
 	fmt.Fprintf(&in, "Translate into %s.", langNames[lang])
+
 	err := s.LLM.Stream(ctx, log.With("lang", lang), translatePrompt(lang), in.String(), func(c string) { out.WriteString(c) })
 	if err != nil {
 		return nil, err
 	}
+
 	return parseNumbered(out.String(), len(texts))
 }
 
 // parseNumbered exige uma linha para cada número de 1 a n; linhas extras são ignoradas.
 func parseNumbered(text string, n int) ([]string, error) {
 	got := make([]string, n)
+
 	for line := range strings.Lines(text) {
 		m := numbered.FindStringSubmatch(strings.TrimSpace(line))
 		if m == nil {
 			continue
 		}
+
 		if i, _ := strconv.Atoi(m[1]); i >= 1 && i <= n {
 			got[i-1] = strings.TrimSpace(m[2])
 		}
 	}
+
 	for _, t := range got {
 		if t == "" {
 			return nil, ErrBadTranslation
 		}
 	}
+
 	return got, nil
 }
 

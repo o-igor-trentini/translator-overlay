@@ -66,8 +66,10 @@ func TestLoad(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv("HOME", dir)            // macOS
 			t.Setenv("XDG_CONFIG_HOME", dir) // Linux
+
 			path, err := Path()
 			require.NoError(t, err)
+
 			if tt.setup != nil {
 				tt.setup(t, path)
 			}

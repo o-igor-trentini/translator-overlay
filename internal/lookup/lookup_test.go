@@ -19,7 +19,9 @@ type fakeLLM struct{ system, user string }
 
 func (f *fakeLLM) Stream(_ context.Context, log *slog.Logger, system, user string, _ func(string)) error {
 	f.system, f.user = system, user
+
 	log.Info("stream")
+
 	return nil
 }
 
@@ -46,18 +48,24 @@ func TestExplain(t *testing.T) {
 			if tt.llm != nil {
 				svc.LLM = tt.llm
 			}
+
 			var buf bytes.Buffer
+
 			log := slog.New(slog.NewJSONHandler(&buf, nil)).With("trace_id", "t1")
+
 			word, label := cmp.Or(tt.word, "word"), "Word"
 			if tt.word != "" {
 				label = "Expression"
 			}
+
 			err := svc.Explain(t.Context(), log, word, tt.lang, tt.length, func(string) {})
 			if tt.wantErr != nil {
 				assert.ErrorIs(t, err, tt.wantErr)
 				return
 			}
+
 			require.NoError(t, err)
+
 			var rec map[string]any
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &rec))
 			assert.Equal(t, "t1", rec["trace_id"], "atributos de cima chegam ao LLM")
@@ -71,6 +79,7 @@ func TestExplain(t *testing.T) {
 // Os rótulos são o contrato com o frontend, que monta as seções a partir deles.
 func TestSystemPromptTemplate(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name       string
 		short      bool
@@ -84,10 +93,12 @@ func TestSystemPromptTemplate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			p := systemPrompt(LangPT, tt.short)
 			for _, label := range []string{"NOT_ENGLISH:", "CORRECTION:", "MEANING:", "EXAMPLE:"} {
 				assert.Contains(t, p, label)
 			}
+
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "PHRASE:"))
 			assert.Contains(t, p, "Brazilian Portuguese")
 			assert.Contains(t, p, "(substantivo, informal, britânico)", "resposta modelo no idioma pedido")
@@ -100,6 +111,7 @@ func TestSystemPromptTemplate(t *testing.T) {
 
 func TestNotEnglish(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name     string
 		text     string
@@ -116,6 +128,7 @@ func TestNotEnglish(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			lang, ok := NotEnglish(tt.text)
 			assert.Equal(t, tt.wantOK, ok)
 			assert.Equal(t, tt.wantLang, lang)
@@ -125,6 +138,7 @@ func TestNotEnglish(t *testing.T) {
 
 func TestIsPhrase(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name string
 		in   string
@@ -147,6 +161,7 @@ func TestIsPhrase(t *testing.T) {
 
 func TestPhrasePromptTemplate(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name       string
 		short      bool
@@ -158,10 +173,12 @@ func TestPhrasePromptTemplate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			p := phrasePrompt(LangPT, tt.short)
 			for _, label := range []string{"NOT_ENGLISH:", "CORRECTION:", "NOTE:", "MEANING:", "EXAMPLE:"} {
 				assert.Contains(t, p, label)
 			}
+
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "PHRASE:"))
 			assert.Contains(t, p, "(expressão idiomática, informal)", "resposta modelo no idioma pedido")
 			sample := p[strings.Index(p, "Example answer"):]
@@ -179,6 +196,7 @@ func (f *fakeDict) Lookup(_ context.Context, _ *slog.Logger, word string) ([]Ent
 
 func TestDefine(t *testing.T) {
 	t.Parallel()
+
 	dict := &fakeDict{}
 	got, err := Service{Dict: dict}.Define(t.Context(), slog.New(slog.DiscardHandler), "bloke")
 	require.NoError(t, err)

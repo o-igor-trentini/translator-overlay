@@ -21,17 +21,20 @@ func TestStream(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/v1/chat/completions", r.URL.Path)
 		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
+
 		var req struct {
 			Model    string    `json:"model"`
 			Stream   bool      `json:"stream"`
 			Messages []message `json:"messages"`
 		}
+
 		b, _ := io.ReadAll(r.Body)
 		if assert.NoError(t, json.Unmarshal(b, &req)) {
 			assert.Equal(t, "gemma3:4b", req.Model)
 			assert.True(t, req.Stream)
 			assert.Equal(t, "bloke", req.Messages[1].Content)
 		}
+
 		io.WriteString(w, ": keep-alive\n\n"+
 			`data: {"choices":[{"delta":{"role":"assistant"}}]}`+"\n\n"+
 			`data: {"choices":[{"delta":{"content":"Hel"}}]}`+"\n\n"+
@@ -42,6 +45,7 @@ func TestStream(t *testing.T) {
 	defer srv.Close()
 
 	var got strings.Builder
+
 	err := New(srv.URL+"/v1/", "gemma3:4b", "k").Stream(t.Context(), discard, "sys", "bloke", func(s string) { got.WriteString(s) })
 	require.NoError(t, err)
 	assert.Equal(t, "Hello", got.String())
@@ -63,6 +67,7 @@ func TestStreamErrors(t *testing.T) {
 					http.Error(w, `{"error":{"message":"model \"nope\" not found, try pulling it first"}}`, http.StatusNotFound)
 				}))
 				t.Cleanup(srv.Close)
+
 				return srv.URL
 			},
 			wantErr: "ollama pull nope",
@@ -74,6 +79,7 @@ func TestStreamErrors(t *testing.T) {
 			baseURL: func(t *testing.T) string {
 				srv := httptest.NewServer(http.NotFoundHandler())
 				srv.Close() // nothing listening any more
+
 				return srv.URL
 			},
 			wantErr: "is the server running?",
@@ -100,6 +106,7 @@ func status(code int) func(t *testing.T) string {
 			http.Error(w, "nope", code)
 		}))
 		t.Cleanup(srv.Close)
+
 		return srv.URL
 	}
 }

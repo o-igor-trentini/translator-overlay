@@ -15,6 +15,7 @@ import (
 
 func TestFriendly(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name  string
 		err   error
@@ -37,6 +38,7 @@ func TestFriendly(t *testing.T) {
 
 func TestSettingsError(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name string
 		err  error
@@ -56,8 +58,10 @@ func TestSettingsError(t *testing.T) {
 // Todo código que o Go manda precisa de frase no frontend, senão a UI mostra a chave crua.
 func TestCodesHaveTranslations(t *testing.T) {
 	t.Parallel()
+
 	src, err := os.ReadFile("../../frontend/js/i18n.js")
 	require.NoError(t, err)
+
 	tests := []struct {
 		name   string
 		prefix string
@@ -70,6 +74,7 @@ func TestCodesHaveTranslations(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			for _, code := range tt.codes {
 				// Uma vez em cada idioma, en e pt.
 				assert.Equal(t, 2, strings.Count(string(src), `"`+tt.prefix+code+`"`), code)

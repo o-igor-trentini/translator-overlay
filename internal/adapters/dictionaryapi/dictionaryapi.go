@@ -40,20 +40,26 @@ func (c Client) Lookup(ctx context.Context, log *slog.Logger, word string) ([]lo
 	if err == nil && resp.StatusCode >= http.StatusInternalServerError {
 		log.Warn("dictionary retrying", "status", resp.StatusCode)
 		resp.Body.Close()
+
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(c.RetryDelay):
 		}
+
 		resp, err = c.get(ctx, word)
 	}
+
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+
 		return nil, fmt.Errorf("dictionary: %w: %w", lookup.ErrUnavailable, err)
 	}
+
 	defer resp.Body.Close()
+
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound:
@@ -62,12 +68,15 @@ func (c Client) Lookup(ctx context.Context, log *slog.Logger, word string) ([]lo
 		if kind := httpstatus.Kind(resp.StatusCode); kind != nil {
 			return nil, fmt.Errorf("dictionary: %w: %s", kind, resp.Status)
 		}
+
 		return nil, fmt.Errorf("dictionary: %s", resp.Status)
 	}
+
 	var wire []wireEntry
 	if err := json.UnmarshalRead(resp.Body, &wire); err != nil {
 		return nil, fmt.Errorf("dictionary: %w", err)
 	}
+
 	entries := make([]lookup.Entry, 0, len(wire))
 	for _, w := range wire {
 		// Some entries leave Phonetic empty and only fill the phonetics list.
@@ -75,8 +84,10 @@ func (c Client) Lookup(ctx context.Context, log *slog.Logger, word string) ([]lo
 		for _, p := range w.Phonetics {
 			phonetic = cmp.Or(phonetic, p.Text)
 		}
+
 		entries = append(entries, lookup.Entry{Word: w.Word, Phonetic: phonetic, Meanings: w.Meanings})
 	}
+
 	return entries, nil
 }
 
@@ -85,5 +96,6 @@ func (c Client) get(ctx context.Context, word string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return http.DefaultClient.Do(req)
 }

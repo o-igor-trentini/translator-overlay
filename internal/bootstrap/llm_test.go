@@ -34,6 +34,7 @@ func TestNewLLM(t *testing.T) {
 				assert.Error(t, err)
 				return
 			}
+
 			require.NoError(t, err)
 			assert.IsType(t, tt.want, llm)
 		})

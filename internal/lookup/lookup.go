@@ -84,17 +84,21 @@ func (s Service) Explain(ctx context.Context, log *slog.Logger, word string, lan
 	if s.LLM == nil {
 		return ErrNoLLM
 	}
+
 	lang = NormalizeLang(lang)
 	phrase := IsPhrase(word)
 	log = log.With("lang", lang, "length", length, "phrase", phrase)
 	short := length == LengthShort
+
 	prompt, label := systemPrompt(lang, short), "Word"
 	if phrase {
 		prompt, label = phrasePrompt(lang, short), "Expression"
 	}
+
 	// O idioma vai também na mensagem do usuário: modelos pequenos (gemma3:4b)
 	// ignoram o do prompt de sistema e respondem em inglês.
 	user := fmt.Sprintf("%s: %s\nAnswer in %s.", label, word, langNames[lang])
+
 	return s.LLM.Stream(ctx, log, prompt, user, onText)
 }
 
@@ -142,6 +146,7 @@ func NotEnglish(text string) (lang string, ok bool) {
 	if m == nil {
 		return "", false
 	}
+
 	return strings.TrimSpace(m[1]), true
 }
 
@@ -150,6 +155,7 @@ func NormalizeLang(lang Lang) Lang {
 	if _, ok := langNames[lang]; ok {
 		return lang
 	}
+
 	return LangPT
 }
 
@@ -157,12 +163,14 @@ func NormalizeLang(lang Lang) Lang {
 // a partir desses rótulos, então mudar um deles exige mudar o index.html junto.
 func systemPrompt(lang Lang, short bool) string {
 	meanings, exampleLines, phrases := "1 line, the most common meaning", "2 lines", ""
+
 	sample := examples[lang].short
 	if !short {
 		meanings, exampleLines = "1 line per common meaning, most frequent first, at most 4", "3 or 4 lines"
 		phrases = "PHRASE: <common expression or collocation with the word> — <its meaning>   (up to 3 lines; leave them out if there are none)\n"
 		sample += examples[lang].long
 	}
+
 	return fmt.Sprintf(`You help a learner who meets unknown English words in subtitles of films and series.
 Answer about the word or expression the user sends, using only the lines below. Start each line with its label exactly as shown.
 %sCORRECTION: <the intended word>   (only when the input is misspelled; otherwise leave this line out)
@@ -192,12 +200,14 @@ var phraseExamples = map[Lang]struct{ short, long string }{
 // eles, modelos pequenos passam a "corrigir" toda frase.
 func phrasePrompt(lang Lang, short bool) string {
 	meanings, exampleLines, phrases := "1 line, the main meaning", "2 lines", ""
+
 	sample := phraseExamples[lang].short
 	if !short {
 		meanings, exampleLines = "1 line per meaning, most common first, at most 3", "3 or 4 lines"
 		phrases = "PHRASE: <similar expression> — <its meaning>   (up to 3 lines; leave them out if there are none)\n"
 		sample += phraseExamples[lang].long
 	}
+
 	return fmt.Sprintf(`You help a learner who meets unknown English sentences and expressions in subtitles of films and series.
 First check whether the expression the user sends makes sense and sounds natural in English.
 Answer using only the lines below. Start each line with its label exactly as shown.

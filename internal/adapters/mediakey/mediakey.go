@@ -18,6 +18,7 @@ type Controller struct {
 func (c *Controller) PauseIfPlaying() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if !c.paused && c.isPlaying() {
 		c.toggle()
 		c.paused = true
@@ -28,6 +29,7 @@ func (c *Controller) PauseIfPlaying() {
 func (c *Controller) Resume() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if c.paused {
 		c.toggle()
 		c.paused = false
