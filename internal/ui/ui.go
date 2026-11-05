@@ -30,7 +30,7 @@ type LookupRequest struct {
 type DictResult struct {
 	ID      int            `json:"id"`
 	Entries []lookup.Entry `json:"entries"`
-	Error   string         `json:"error,omitempty"`
+	Error   string         `json:"error,omitempty"` // código, traduzido pelo frontend
 }
 
 type ExplainChunk struct {
@@ -40,7 +40,14 @@ type ExplainChunk struct {
 
 type ExplainEnd struct {
 	ID    int    `json:"id"`
-	Error string `json:"error,omitempty"`
+	Error string `json:"error,omitempty"` // código, traduzido pelo frontend
+}
+
+// SettingsError leva Code quando o frontend tem uma frase para o erro; senão,
+// Detail traz o texto técnico.
+type SettingsError struct {
+	Code   string `json:"code,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // Settings is what the settings view reads and saves.
@@ -52,6 +59,7 @@ type Settings struct {
 // Shown tells the search view which sections are on.
 type Shown struct {
 	Lang       string   `json:"lang"`
+	UILang     string   `json:"uiLang"`
 	Dictionary bool     `json:"dictionary"`
 	AI         bool     `json:"ai"`
 	History    []string `json:"history"` // mais recente primeiro
@@ -87,7 +95,7 @@ type overlay struct {
 func (o *overlay) shown() Shown {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return Shown{Lang: o.cfg.ExplainLang, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
+	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
 }
 
 // newTraceID identifica uma operação (um lookup, uma gravação de ajustes) em
@@ -111,18 +119,21 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	defer o.saveMu.Unlock()
 	c := s.Config
 	if !c.Dictionary && !c.AIEnabled {
-		return errors.New("turn on the dictionary, the AI or both")
+		return errNoSections
 	}
 	if c.ExplainLength != "short" && c.ExplainLength != "long" {
-		return errors.New(`explanation length must be "short" or "long"`)
+		return errLength
 	}
 	if c.Shortcut == "" {
-		return errors.New("pick a shortcut")
+		return errNoShortcut
 	}
 	if c.HistorySize < 1 || c.HistorySize > 50 {
-		return errors.New("history size must be between 1 and 50")
+		return errHistorySize
 	}
 	c.ExplainLang = lookup.NormalizeLang(c.ExplainLang)
+	if c.UILang != "pt" {
+		c.UILang = "en"
+	}
 
 	o.mu.Lock()
 	old, svc := o.cfg, o.svc
@@ -219,7 +230,7 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 	res := DictResult{ID: id, Entries: entries}
 	if err != nil && ctx.Err() == nil {
 		log.Error("lookup failed", "err", err)
-		res.Error = friendly(err, dictMessages)
+		res.Error = friendly(err, dictCodes)
 	}
 	if err == nil && len(entries) > 0 {
 		o.saveHistory(log, word, func(e *history.Entry) { e.Dict = entries })
@@ -243,7 +254,7 @@ func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Serv
 	end := ExplainEnd{ID: req.ID}
 	if err != nil && ctx.Err() == nil {
 		log.Error("lookup failed", "err", err)
-		end.Error = friendly(err, aiMessages)
+		end.Error = friendly(err, aiCodes)
 	}
 	// Busca cancelada ou com erro não grava texto pela metade.
 	if err == nil && text.Len() > 0 {
@@ -341,7 +352,7 @@ func Run(d Deps) error {
 		log := d.Log.With("trace_id", newTraceID(), "op", "clear_history")
 		if err := o.history.Clear(); err != nil {
 			log.Error("clear history failed", "err", err)
-			app.Event.Emit("settings:error", "Couldn't clear the history. Try again.")
+			app.Event.Emit("settings:error", SettingsError{Code: "clearHistory"})
 			return
 		}
 		log.Info("history cleared")
@@ -351,7 +362,7 @@ func Run(d Deps) error {
 		log := d.Log.With("trace_id", newTraceID(), "op", "save_settings")
 		if err := o.saveSettings(log, e.Data.(Settings)); err != nil {
 			log.Warn("settings rejected", "err", err)
-			app.Event.Emit("settings:error", err.Error())
+			app.Event.Emit("settings:error", settingsError(err))
 			return
 		}
 		app.Event.Emit("settings:saved", o.shown())
@@ -369,29 +380,53 @@ func Run(d Deps) error {
 	return app.Run()
 }
 
-// O frontend mostra estas frases no lugar do erro técnico, que vai só para o log.
-var dictMessages = map[error]string{
-	lookup.ErrUnavailable: "The dictionary is offline right now. Try again in a few seconds.",
-	lookup.ErrRateLimited: "Too many lookups in a row. Wait a few seconds and try again.",
-	nil:                   "The dictionary couldn't answer this time. Try again.",
+// O frontend troca estes códigos pela frase no idioma da interface (frontend/js/i18n.js);
+// o erro técnico vai só para o log.
+var dictCodes = map[error]string{
+	lookup.ErrUnavailable: "unavailable",
+	lookup.ErrRateLimited: "rateLimited",
+	nil:                   "failed",
 }
 
-var aiMessages = map[error]string{
-	lookup.ErrNoLLM:         "The AI isn't set up yet. Open Settings (⌘,) to choose a provider.",
-	lookup.ErrUnavailable:   "Couldn't reach the AI. If you use Ollama, check that it's running.",
-	lookup.ErrRateLimited:   "The AI is busy right now. Wait a moment and try again.",
-	lookup.ErrAuth:          "The AI rejected the API key. Check it in Settings (⌘,).",
-	lookup.ErrModelNotFound: "The AI model wasn't found. Check its name in Settings (⌘,); on Ollama, download it with ollama pull.",
-	nil:                     "The AI couldn't answer this time. Try again.",
+var aiCodes = map[error]string{
+	lookup.ErrNoLLM:         "noLLM",
+	lookup.ErrUnavailable:   "unavailable",
+	lookup.ErrRateLimited:   "rateLimited",
+	lookup.ErrAuth:          "auth",
+	lookup.ErrModelNotFound: "modelNotFound",
+	nil:                     "failed",
 }
 
-// friendly returns the message for the first error kind err matches; the nil
+var (
+	errNoSections  = errors.New("turn on the dictionary, the AI or both")
+	errLength      = errors.New(`explanation length must be "short" or "long"`)
+	errNoShortcut  = errors.New("pick a shortcut")
+	errHistorySize = errors.New("history size must be between 1 and 50")
+)
+
+var settingsCodes = map[error]string{
+	errNoSections:  "noSections",
+	errLength:      "length",
+	errNoShortcut:  "noShortcut",
+	errHistorySize: "historySize",
+}
+
+// settingsError manda o código quando há um; os demais erros (fornecedor de IA,
+// atalho recusado pelo sistema) vão como texto técnico.
+func settingsError(err error) SettingsError {
+	if code, ok := settingsCodes[err]; ok {
+		return SettingsError{Code: code}
+	}
+	return SettingsError{Detail: err.Error()}
+}
+
+// friendly returns the code for the first error kind err matches; the nil
 // key is the fallback.
-func friendly(err error, messages map[error]string) string {
-	for kind, msg := range messages {
+func friendly(err error, codes map[error]string) string {
+	for kind, code := range codes {
 		if kind != nil && errors.Is(err, kind) {
-			return msg
+			return code
 		}
 	}
-	return messages[nil]
+	return codes[nil]
 }

@@ -1,8 +1,9 @@
 import { $, el, listOf } from "./dom.js";
 import { state } from "./state.js";
+import { t } from "./i18n.js";
 
 // Rótulos do template pedido em internal/lookup (systemPrompt), na ordem de exibição.
-const sections = [["MEANING", "Meaning"], ["EXAMPLE", "Examples"], ["PHRASE", "Phrases"]];
+const sections = [["MEANING", "ai.meaning"], ["EXAMPLE", "ai.examples"], ["PHRASE", "ai.phrases"]];
 const unquote = t => t.replace(/^["“]|["”]$/g, "");
 const item = {
   MEANING: t => { const [, tag, rest] = t.match(/^\(([^)]*)\)\s*(.*)/) ?? [, "", t]; const li = el("li"); if (tag) li.append(el("span", "tag", tag)); li.append(rest); return li; },
@@ -29,13 +30,13 @@ export function renderExplain() {
   const { correction, items } = parseExplain(explainText);
   const nodes = [];
   // Modelos pequenos repetem a própria palavra como correção.
-  if (correction && correction.toLowerCase() !== lastWord.toLowerCase()) nodes.push(el("p", "note", "Showing results for “" + correction + "”"));
+  if (correction && correction.toLowerCase() !== lastWord.toLowerCase()) nodes.push(el("p", "note", t("ai.correction", { word: correction })));
   for (const [k, title] of sections) {
     const list = (items[k] ?? []).filter(Boolean);
-    if (list.length) nodes.push(el("h2", "", title), listOf(list.map(item[k])));
+    if (list.length) nodes.push(el("h2", "", t(title)), listOf(list.map(item[k])));
   }
   // Modelo que ignorou o template: mostra o texto como veio.
   if (!items.MEANING && !items.EXAMPLE && !items.PHRASE && explainDone && explainText.trim()) nodes.push(el("p", "raw", explainText.trim()));
-  if (!nodes.length && !explainDone) nodes.push(el("p", "note", "Explaining…"));
+  if (!nodes.length && !explainDone) nodes.push(el("p", "note", t("ai.loading")));
   $("explain").replaceChildren(...nodes);
 }

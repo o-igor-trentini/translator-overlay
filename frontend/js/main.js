@@ -2,8 +2,10 @@ import * as wails from "/wails/runtime.js";
 import { $ } from "./dom.js";
 import { applyShown } from "./lookup.js";
 import { form, showSettings } from "./settings.js";
+import { setUILang } from "./i18n.js";
 
 const q = $("q");
+setUILang("en");
 
 wails.Events.On("overlay:shown", ({ data }) => { applyShown(data); showSettings(false); q.focus(); q.select(); });
 

@@ -11,6 +11,7 @@ import (
 // Config is edited from the overlay's settings view and saved as JSON.
 // Launch at login isn't here: the OS registration is the source of truth.
 type Config struct {
+	UILang        string `json:"uiLang"`        // idioma da interface: "pt" ou "en"
 	ExplainLang   string `json:"explainLang"`   // "pt" or "en"
 	ExplainLength string `json:"explainLength"` // "short" or "long"
 	Shortcut      string `json:"shortcut,omitempty"`
@@ -41,7 +42,7 @@ func Path() (string, error) {
 
 // Default is the config before the user changes anything.
 func Default() Config {
-	return Config{ExplainLang: "pt", ExplainLength: "long", Dictionary: true, AIEnabled: true, AI: AI{Provider: "ollama"}, HistorySize: 10}
+	return Config{UILang: "en", ExplainLang: "pt", ExplainLength: "long", Dictionary: true, AIEnabled: true, AI: AI{Provider: "ollama"}, HistorySize: 10}
 }
 
 // Load returns Default when no file exists yet; fields missing from the file keep their defaults.
