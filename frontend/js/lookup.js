@@ -14,11 +14,6 @@ function alertBox(message) {
   return box;
 }
 
-function setLang(l) {
-  state.lang = l;
-  for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", b.dataset.lang === l);
-}
-
 // Com o campo vazio, a lista do histórico toma o lugar do resultado.
 export function renderRecent() {
   const on = !q.value.trim() && state.recent.length > 0;
@@ -50,8 +45,7 @@ function lookup(word, fresh = false) {
 
 export function applyShown(s) {
   state.features = { dictionary: s.dictionary, ai: s.ai };
-  setLang(s.lang);
-  $("langBar").hidden = !s.ai;
+  state.lang = s.lang;
   state.recent = s.history ?? [];
   renderRecent();
 }
@@ -91,13 +85,6 @@ wails.Events.On("explain:end", ({ data }) => {
   const regen = el("button", "action", "Regenerate");
   regen.addEventListener("click", () => { lookup(state.lastWord, true); q.focus(); });
   $("explain").append(regen);
-});
-
-for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => {
-  setLang(b.dataset.lang);
-  wails.Events.Emit("config:lang", b.dataset.lang);
-  if (state.lastWord) lookup(state.lastWord);
-  q.focus();
 });
 
 q.addEventListener("keydown", e => {
