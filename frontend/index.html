@@ -196,7 +196,7 @@
     if (e.key === "Escape") return;
     e.preventDefault();
     const key = keyName(e.code);
-    const mods = [e.ctrlKey && "Ctrl", e.altKey && "Option", e.shiftKey && "Shift", e.metaKey && "Cmd"].filter(Boolean);
+    const mods = [e.ctrlKey && "Ctrl", e.altKey && "Option", e.metaKey && "Cmd", e.shiftKey && "Shift"].filter(Boolean);
     if (key && mods.length) $("sShortcut").value = [...mods, key].join("+");
   });
 

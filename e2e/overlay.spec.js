@@ -1,0 +1,171 @@
+import { test, expect } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+
+const html = fileURLToPath(new URL("../frontend/index.html", import.meta.url));
+const runtime = fileURLToPath(new URL("./wails-runtime.js", import.meta.url));
+
+// Sem servidor: o Playwright intercepta as requisições e entrega os arquivos do disco.
+test.beforeEach(async ({ page }) => {
+  await page.route("http://overlay.test/**", route =>
+    route.fulfill({ path: route.request().url().endsWith("/wails/runtime.js") ? runtime : html }),
+  );
+  await page.goto("http://overlay.test/");
+});
+
+const fire = (page, name, data) => page.evaluate(([n, d]) => window.__wails.fire(n, d), [name, data]);
+const emitted = (page, name) =>
+  page.evaluate(n => window.__wails.emitted.filter(e => e.name === n).map(e => e.data), name);
+
+const show = (page, shown = {}) => fire(page, "overlay:shown", { lang: "pt", dictionary: true, ai: true, ...shown });
+
+async function search(page, word) {
+  await page.getByLabel("Word to look up").fill(word);
+  await page.getByLabel("Word to look up").press("Enter");
+}
+
+const entry = {
+  word: "serendipity",
+  phonetic: "/ˌsɛɹ.ənˈdɪp.ɪ.ti/",
+  meanings: [{ partOfSpeech: "noun", definitions: [{ definition: "A happy accident.", example: "Pure serendipity." }] }],
+};
+
+test("busca mostra dicionário e explicação em streaming", async ({ page }) => {
+  await show(page);
+  await search(page, "serendipity");
+
+  expect(await emitted(page, "lookup")).toEqual([{ id: 1, word: "serendipity", lang: "pt" }]);
+  await expect(page.getByText("Looking up…")).toBeVisible();
+
+  await fire(page, "dict:result", { id: 1, entries: [entry] });
+  await expect(page.locator("#dict")).toContainText("Dictionary");
+  await expect(page.locator("#dict .word")).toHaveText("serendipity");
+  await expect(page.locator("#dict .pos")).toHaveText("noun");
+  await expect(page.locator("#dict li")).toContainText("A happy accident.");
+  await expect(page.locator("#dict .ex")).toHaveText("“Pure serendipity.”");
+
+  await fire(page, "explain:chunk", { id: 1, text: "Um feliz " });
+  await fire(page, "explain:chunk", { id: 1, text: "acaso." });
+  await expect(page.locator("#explain")).toHaveText("Um feliz acaso.");
+});
+
+test("respostas de buscas antigas são ignoradas", async ({ page }) => {
+  await show(page);
+  await search(page, "old");
+  await search(page, "new");
+
+  await fire(page, "dict:result", { id: 1, entries: [entry] });
+  await fire(page, "explain:chunk", { id: 1, text: "stale" });
+
+  await expect(page.getByText("Looking up…")).toBeVisible();
+  await expect(page.locator("#explain")).toHaveText("");
+});
+
+for (const tt of [
+  { name: "erro do dicionário", result: { error: "timeout" }, want: "Dictionary unavailable: timeout" },
+  { name: "palavra não encontrada", result: { entries: [] }, want: "Not found in the dictionary." },
+]) {
+  test(`dicionário: ${tt.name}`, async ({ page }) => {
+    await show(page);
+    await search(page, "xyz");
+    await fire(page, "dict:result", { id: 1, ...tt.result });
+    await expect(page.locator("#dict")).toHaveText(tt.want);
+  });
+}
+
+test("falha da explicação aparece abaixo do texto", async ({ page }) => {
+  await show(page);
+  await search(page, "word");
+  await fire(page, "explain:end", { id: 1, error: "model not found" });
+  await expect(page.locator("#explain")).toContainText("Explanation failed: model not found");
+});
+
+test("seções desligadas não aparecem", async ({ page }) => {
+  await show(page, { dictionary: false, ai: false });
+  await search(page, "word");
+  await expect(page.locator("#dict")).toBeEmpty();
+  await expect(page.locator("#explainBox")).toBeEmpty();
+  await expect(page.locator("#langBar")).toBeHidden();
+});
+
+test("trocar o idioma salva e refaz a busca", async ({ page }) => {
+  await show(page);
+  await search(page, "word");
+  await page.getByRole("button", { name: "EN" }).click();
+
+  expect(await emitted(page, "config:lang")).toEqual(["en"]);
+  expect(await emitted(page, "lookup")).toEqual([
+    { id: 1, word: "word", lang: "pt" },
+    { id: 2, word: "word", lang: "en" },
+  ]);
+  await expect(page.getByRole("button", { name: "EN" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Esc pede para esconder o overlay", async ({ page }) => {
+  await page.keyboard.press("Escape");
+  expect(await emitted(page, "overlay:hide")).toHaveLength(1);
+});
+
+const settings = {
+  autostart: false,
+  config: {
+    shortcut: "Option+Space",
+    dictionary: true,
+    aiEnabled: true,
+    explainLength: "short",
+    explainLang: "pt",
+    ai: { provider: "ollama", model: "gemma3:4b", baseURL: "", apiKey: "" },
+  },
+};
+
+async function openSettings(page) {
+  await page.keyboard.press("Meta+Comma");
+  await expect(page.locator("#settings")).toBeVisible();
+  expect(await emitted(page, "settings:get")).toHaveLength(1);
+  await fire(page, "settings", settings);
+}
+
+test("ajustes: carrega, edita e salva", async ({ page }) => {
+  await openSettings(page);
+  await expect(page.getByLabel("Shortcut")).toHaveValue("Option+Space");
+  await expect(page.getByLabel("Model")).toHaveValue("gemma3:4b");
+
+  await page.getByLabel("Shortcut").press("Control+Alt+KeyT");
+  await page.getByLabel("Provider").selectOption("anthropic");
+  await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", "claude-haiku-5-5");
+  await page.getByLabel("Model").fill("  claude-haiku-5-5  ");
+  await page.getByLabel("Explanation length").selectOption("long");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  expect(await emitted(page, "settings:save")).toEqual([
+    {
+      autostart: false,
+      config: {
+        ...settings.config,
+        shortcut: "Ctrl+Option+T",
+        explainLength: "long",
+        ai: { provider: "anthropic", model: "claude-haiku-5-5", baseURL: "", apiKey: "" },
+      },
+    },
+  ]);
+
+  await fire(page, "settings:saved", { lang: "pt", dictionary: true, ai: true });
+  await expect(page.locator("#settings")).toBeHidden();
+  await expect(page.getByLabel("Word to look up")).toBeFocused();
+});
+
+test("ajustes: erro do Go aparece e o painel continua aberto", async ({ page }) => {
+  await openSettings(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await fire(page, "settings:error", "pick a shortcut");
+  await expect(page.getByRole("alert")).toHaveText("pick a shortcut");
+  await expect(page.locator("#settings")).toBeVisible();
+});
+
+test("ajustes: Cmd+Shift+Space é recusado", async ({ page }) => {
+  await openSettings(page);
+  await page.getByLabel("Shortcut").press("Meta+Shift+Space");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page.getByRole("alert")).toContainText("Siri");
+  expect(await emitted(page, "settings:save")).toEqual([]);
+});
