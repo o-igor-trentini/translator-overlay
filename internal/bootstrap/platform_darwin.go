@@ -1,10 +1,14 @@
 package bootstrap
 
-import "translator-overlay/internal/adapters/mediakey"
+import (
+	"log/slog"
 
-func newPlatform() platform {
+	"translator-overlay/internal/adapters/mediakey"
+)
+
+func newPlatform(log *slog.Logger) platform {
 	return platform{
 		defaultShortcut: "Option+Space", // Cmd+Shift+Space triggers Siri on macOS 27
-		player:          mediakey.New(),
+		player:          mediakey.New(log.With("component", "mediakey")),
 	}
 }

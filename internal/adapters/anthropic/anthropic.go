@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"time"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
@@ -22,7 +24,11 @@ func New(apiKey, model string) *Client {
 	return &Client{client: sdk.NewClient(option.WithAPIKey(apiKey)), model: model}
 }
 
-func (c *Client) Stream(ctx context.Context, system, user string, onText func(string)) error {
+func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error {
+	log = log.WithGroup("anthropic").With("model", c.model)
+	start := time.Now()
+	log.Debug("stream started")
+	defer func() { log.Debug("stream ended", "duration", time.Since(start)) }()
 	stream := c.client.Messages.NewStreaming(ctx, sdk.MessageNewParams{
 		Model:        c.model,
 		MaxTokens:    4096,

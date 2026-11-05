@@ -7,7 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 
 	"translator-overlay/internal/adapters/dictionaryapi"
 	"translator-overlay/internal/config"
@@ -23,14 +23,17 @@ type platform struct {
 
 // Run wires the app and blocks until it quits.
 func Run(assets fs.FS) error {
-	deps, err := build(assets)
+	log := newLogger()
+	// O que o Wails ou alguma lib mandar ao logger padrão cai nas mesmas saídas.
+	slog.SetDefault(log)
+	deps, err := build(log, assets)
 	if err != nil {
 		return err
 	}
 	return ui.Run(deps)
 }
 
-func build(assets fs.FS) (ui.Deps, error) {
+func build(log *slog.Logger, assets fs.FS) (ui.Deps, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return ui.Deps{}, fmt.Errorf("load config: %w", err)
@@ -38,11 +41,12 @@ func build(assets fs.FS) (ui.Deps, error) {
 	// A bad AI config must not stop the app: it is fixed from the settings view.
 	llm, err := NewLLM(cfg.AI)
 	if err != nil {
-		log.Printf("AI disabled until fixed in settings: %v", err)
+		log.Warn("AI disabled until fixed in settings", "provider", cfg.AI.Provider, "err", err)
 	}
-	plat := newPlatform()
+	plat := newPlatform(log)
 	cfg.Shortcut = cmp.Or(cfg.Shortcut, plat.defaultShortcut)
 	return ui.Deps{
+		Log:     log,
 		Assets:  assets,
 		Service: lookup.Service{Dict: dictionaryapi.New(), LLM: llm},
 		NewLLM:  NewLLM,

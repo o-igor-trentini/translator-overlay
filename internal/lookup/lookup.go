@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 )
 
 // Entry is one dictionary result, shaped for display.
@@ -29,13 +30,13 @@ type Definition struct {
 // Dictionary is the port for literal definitions.
 type Dictionary interface {
 	// Lookup returns nil, nil when the word isn't in the dictionary.
-	Lookup(ctx context.Context, word string) ([]Entry, error)
+	Lookup(ctx context.Context, log *slog.Logger, word string) ([]Entry, error)
 }
 
 // LLM is the port for any text-generation provider (local or remote).
 type LLM interface {
 	// Stream sends a system and user prompt and calls onText for each chunk of the reply.
-	Stream(ctx context.Context, system, user string, onText func(string)) error
+	Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error
 }
 
 type Service struct {
@@ -43,8 +44,8 @@ type Service struct {
 	LLM  LLM
 }
 
-func (s Service) Define(ctx context.Context, word string) ([]Entry, error) {
-	return s.Dict.Lookup(ctx, word)
+func (s Service) Define(ctx context.Context, log *slog.Logger, word string) ([]Entry, error) {
+	return s.Dict.Lookup(ctx, log, word)
 }
 
 // ErrNoLLM means the AI provider isn't configured correctly.
@@ -61,15 +62,16 @@ var (
 
 // Explain streams an explanation of word written in lang ("pt" or "en");
 // length "short" asks for just the main meaning.
-func (s Service) Explain(ctx context.Context, word, lang, length string, onText func(string)) error {
+func (s Service) Explain(ctx context.Context, log *slog.Logger, word, lang, length string, onText func(string)) error {
 	if s.LLM == nil {
 		return ErrNoLLM
 	}
 	lang = NormalizeLang(lang)
+	log = log.With("lang", lang, "length", length)
 	// O idioma vai também na mensagem do usuário: modelos pequenos (gemma3:4b)
 	// ignoram o do prompt de sistema e respondem em inglês.
 	user := fmt.Sprintf("Word: %s\nAnswer in %s.", word, langNames[lang])
-	return s.LLM.Stream(ctx, systemPrompt(lang, length == "short"), user, onText)
+	return s.LLM.Stream(ctx, log, systemPrompt(lang, length == "short"), user, onText)
 }
 
 var langNames = map[string]string{"pt": "Brazilian Portuguese", "en": "English"}

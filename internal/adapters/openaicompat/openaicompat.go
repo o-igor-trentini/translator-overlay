@@ -9,8 +9,10 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"translator-overlay/internal/lookup"
 )
@@ -40,7 +42,11 @@ type chunk struct {
 
 // Stream has no timeout of its own: a local server may take a while to load
 // the model on the first request. Cancel ctx to stop it.
-func (c *Client) Stream(ctx context.Context, system, user string, onText func(string)) error {
+func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error {
+	log = log.WithGroup("openaicompat").With("model", c.model)
+	start := time.Now()
+	log.Debug("stream started")
+	defer func() { log.Debug("stream ended", "duration", time.Since(start)) }()
 	body, err := json.Marshal(struct {
 		Model    string    `json:"model"`
 		Stream   bool      `json:"stream"`

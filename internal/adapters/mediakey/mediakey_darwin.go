@@ -53,7 +53,7 @@ static int accessibilityTrusted(void) {
 */
 import "C"
 
-import "log"
+import "log/slog"
 
 // New returns a Controller driven by the macOS media key. Playback state comes
 // from CoreAudio because macOS 15.4+ blocks third-party apps from reading Now Playing.
@@ -61,9 +61,9 @@ import "log"
 // ponytail: "playing" means "some app has an open audio stream". Chrome keeps
 // its stream open ~8s after a pause, so pausing by hand and opening the overlay
 // within that window toggles playback back on. Muted videos are never paused.
-func New() *Controller {
+func New(log *slog.Logger) *Controller {
 	if C.accessibilityTrusted() == 0 {
-		log.Print("mediakey: grant Accessibility permission (System Settings → Privacy & Security) so the overlay can pause videos")
+		log.Warn("accessibility permission missing", "fix", "System Settings → Privacy & Security → Accessibility", "effect", "videos won't pause")
 	}
 	return &Controller{
 		isPlaying: func() bool { return C.anyOtherProcessPlaying() != 0 },

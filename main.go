@@ -3,7 +3,8 @@ package main
 
 import (
 	"embed"
-	"log"
+	"log/slog"
+	"os"
 
 	"translator-overlay/internal/bootstrap"
 )
@@ -15,6 +16,7 @@ var assets embed.FS
 
 func main() {
 	if err := bootstrap.Run(assets); err != nil {
-		log.Fatal(err)
+		slog.Error("app stopped", "err", err)
+		os.Exit(1)
 	}
 }

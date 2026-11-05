@@ -1,7 +1,10 @@
 package lookup
 
 import (
+	"bytes"
 	"context"
+	"encoding/json/v2"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -9,11 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeLLM records the prompts it was sent.
+// fakeLLM records the prompts it was sent and logs once, so the test sees the
+// attributes the Service added to the logger.
 type fakeLLM struct{ system, user string }
 
-func (f *fakeLLM) Stream(_ context.Context, system, user string, _ func(string)) error {
+func (f *fakeLLM) Stream(_ context.Context, log *slog.Logger, system, user string, _ func(string)) error {
 	f.system, f.user = system, user
+	log.Info("stream")
 	return nil
 }
 
@@ -38,12 +43,18 @@ func TestExplain(t *testing.T) {
 			if tt.llm != nil {
 				svc.LLM = tt.llm
 			}
-			err := svc.Explain(t.Context(), "word", tt.lang, tt.length, func(string) {})
+			var buf bytes.Buffer
+			log := slog.New(slog.NewJSONHandler(&buf, nil)).With("trace_id", "t1")
+			err := svc.Explain(t.Context(), log, "word", tt.lang, tt.length, func(string) {})
 			if tt.wantErr != nil {
 				assert.ErrorIs(t, err, tt.wantErr)
 				return
 			}
 			require.NoError(t, err)
+			var rec map[string]any
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &rec))
+			assert.Equal(t, "t1", rec["trace_id"], "atributos de cima chegam ao LLM")
+			assert.Equal(t, NormalizeLang(tt.lang), rec["lang"])
 			assert.Equal(t, tt.wantPrompt, tt.llm.system)
 			assert.Equal(t, "Word: word\nAnswer in "+langNames[NormalizeLang(tt.lang)]+".", tt.llm.user)
 		})

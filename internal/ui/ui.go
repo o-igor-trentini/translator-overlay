@@ -3,10 +3,11 @@ package ui
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -65,6 +66,7 @@ type Player interface {
 }
 
 type overlay struct {
+	log    *slog.Logger
 	app    *application.App
 	newLLM func(config.AI) (lookup.LLM, error)
 	toggle func()
@@ -83,19 +85,23 @@ func (o *overlay) shown() Shown {
 	return Shown{Lang: o.cfg.ExplainLang, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled}
 }
 
+// newTraceID identifica uma operação (um lookup, uma gravação de ajustes) em
+// todas as linhas de log que ela gera, inclusive as dos adapters.
+func newTraceID() string { return rand.Text()[:12] }
+
 func (o *overlay) settings() Settings {
 	o.mu.Lock()
 	cfg := o.cfg
 	o.mu.Unlock()
 	on, err := o.app.Autostart.IsEnabled()
 	if err != nil {
-		log.Printf("autostart status: %v", err)
+		o.log.Warn("autostart status unknown", "err", err)
 	}
 	return Settings{Config: cfg, Autostart: on}
 }
 
 // saveSettings applies s and persists it; on error nothing the user can notice changes.
-func (o *overlay) saveSettings(s Settings) error {
+func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	o.saveMu.Lock()
 	defer o.saveMu.Unlock()
 	c := s.Config
@@ -127,7 +133,7 @@ func (o *overlay) saveSettings(s Settings) error {
 			return fmt.Errorf("shortcut %q: %w", c.Shortcut, err)
 		}
 		if err := o.app.GlobalShortcut.Unregister(old.Shortcut); err != nil {
-			log.Printf("unregister %s: %v", old.Shortcut, err)
+			log.Warn("unregister old shortcut failed", "shortcut", old.Shortcut, "err", err)
 		}
 	}
 	if on, err := o.app.Autostart.IsEnabled(); err != nil || on != s.Autostart {
@@ -144,7 +150,11 @@ func (o *overlay) saveSettings(s Settings) error {
 	o.mu.Lock()
 	o.cfg, o.svc = c, svc
 	o.mu.Unlock()
-	return c.Save()
+	if err := c.Save(); err != nil {
+		return err
+	}
+	log.Info("settings saved", "provider", c.AI.Provider, "shortcut", c.Shortcut)
+	return nil
 }
 
 func (o *overlay) lookup(req LookupRequest) {
@@ -161,31 +171,32 @@ func (o *overlay) lookup(req LookupRequest) {
 	svc, cfg := o.svc, o.cfg
 	o.mu.Unlock()
 
+	log := o.log.With("trace_id", newTraceID(), "req_id", req.ID, "word", word)
 	if cfg.Dictionary {
-		go o.define(ctx, svc, req.ID, word)
+		go o.define(ctx, log.With("op", "define"), svc, req.ID, word)
 	}
 	if cfg.AIEnabled {
-		go o.explain(ctx, svc, req, word, cfg.ExplainLength)
+		go o.explain(ctx, log.With("op", "explain", "provider", cfg.AI.Provider), svc, req, word, cfg.ExplainLength)
 	}
 }
 
-func (o *overlay) define(ctx context.Context, svc lookup.Service, id int, word string) {
-	entries, err := svc.Define(ctx, word)
+func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word string) {
+	entries, err := svc.Define(ctx, log, word)
 	res := DictResult{ID: id, Entries: entries}
 	if err != nil && ctx.Err() == nil {
-		log.Printf("dictionary %q: %v", word, err)
+		log.Error("lookup failed", "err", err)
 		res.Error = friendly(err, dictMessages)
 	}
 	o.app.Event.Emit("dict:result", res)
 }
 
-func (o *overlay) explain(ctx context.Context, svc lookup.Service, req LookupRequest, word, length string) {
-	err := svc.Explain(ctx, word, req.Lang, length, func(text string) {
+func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word, length string) {
+	err := svc.Explain(ctx, log, word, req.Lang, length, func(text string) {
 		o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: text})
 	})
 	end := ExplainEnd{ID: req.ID}
 	if err != nil && ctx.Err() == nil {
-		log.Printf("explain %q: %v", word, err)
+		log.Error("lookup failed", "err", err)
 		end.Error = friendly(err, aiMessages)
 	}
 	o.app.Event.Emit("explain:end", end)
@@ -196,12 +207,13 @@ func (o *overlay) setLang(lang string) {
 	defer o.mu.Unlock()
 	o.cfg.ExplainLang = lookup.NormalizeLang(lang)
 	if err := o.cfg.Save(); err != nil {
-		log.Printf("save config: %v", err)
+		o.log.Error("save config failed", "err", err)
 	}
 }
 
 // Deps is everything the overlay needs; the bootstrap package builds it.
 type Deps struct {
+	Log     *slog.Logger
 	Assets  fs.FS
 	Service lookup.Service // LLM may be nil when the AI config is invalid
 	NewLLM  func(config.AI) (lookup.LLM, error)
@@ -216,14 +228,15 @@ type Deps struct {
 func Run(d Deps) error {
 	player, shortcut := d.Player, d.Config.Shortcut
 	app := application.New(application.Options{
-		Name: "Translator Overlay",
+		Name:   "Translator Overlay",
+		Logger: d.Log.With("component", "wails"),
 		Mac: application.MacOptions{
 			// No Dock icon; keeps the fullscreen app as the active one.
 			ActivationPolicy: application.ActivationPolicyAccessory,
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(d.Assets)},
 	})
-	o := &overlay{app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM}
+	o := &overlay{log: d.Log, app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:           "Translator Overlay",
@@ -263,7 +276,7 @@ func Run(d Deps) error {
 		if shortcut == d.DefaultShortcut {
 			return fmt.Errorf("shortcut %q: %w", shortcut, err)
 		}
-		log.Printf("shortcut %q: %v; falling back to %s", shortcut, err, d.DefaultShortcut)
+		d.Log.Warn("shortcut rejected, using default", "shortcut", shortcut, "default", d.DefaultShortcut, "err", err)
 		shortcut = d.DefaultShortcut
 		if err := app.GlobalShortcut.Register(shortcut, o.toggle); err != nil {
 			return fmt.Errorf("shortcut %q: %w", shortcut, err)
@@ -276,7 +289,9 @@ func Run(d Deps) error {
 	app.Event.On("config:lang", func(e *application.CustomEvent) { o.setLang(e.Data.(string)) })
 	app.Event.On("settings:get", func(*application.CustomEvent) { app.Event.Emit("settings", o.settings()) })
 	app.Event.On("settings:save", func(e *application.CustomEvent) {
-		if err := o.saveSettings(e.Data.(Settings)); err != nil {
+		log := d.Log.With("trace_id", newTraceID(), "op", "save_settings")
+		if err := o.saveSettings(log, e.Data.(Settings)); err != nil {
+			log.Warn("settings rejected", "err", err)
 			app.Event.Emit("settings:error", err.Error())
 			return
 		}
@@ -291,7 +306,7 @@ func Run(d Deps) error {
 	})
 	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { hide() })
 
-	log.Printf("listening on %s", shortcut)
+	d.Log.Info("listening", "shortcut", shortcut)
 	return app.Run()
 }
 

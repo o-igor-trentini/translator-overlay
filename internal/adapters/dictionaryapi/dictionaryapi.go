@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -32,10 +33,11 @@ type wireEntry struct {
 	Meanings []lookup.Meaning `json:"meanings"`
 }
 
-func (c Client) Lookup(ctx context.Context, word string) ([]lookup.Entry, error) {
+func (c Client) Lookup(ctx context.Context, log *slog.Logger, word string) ([]lookup.Entry, error) {
 	resp, err := c.get(ctx, word)
 	// O dictionaryapi.dev devolve 502 de vez em quando e acerta na tentativa seguinte.
 	if err == nil && resp.StatusCode >= http.StatusInternalServerError {
+		log.Warn("dictionary retrying", "status", resp.StatusCode)
 		resp.Body.Close()
 		select {
 		case <-ctx.Done():

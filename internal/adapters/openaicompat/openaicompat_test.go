@@ -3,6 +3,7 @@ package openaicompat
 import (
 	"encoding/json/v2"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,6 +14,8 @@ import (
 
 	"translator-overlay/internal/lookup"
 )
+
+var discard = slog.New(slog.DiscardHandler)
 
 func TestStream(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +42,7 @@ func TestStream(t *testing.T) {
 	defer srv.Close()
 
 	var got strings.Builder
-	err := New(srv.URL+"/v1/", "gemma3:4b", "k").Stream(t.Context(), "sys", "bloke", func(s string) { got.WriteString(s) })
+	err := New(srv.URL+"/v1/", "gemma3:4b", "k").Stream(t.Context(), discard, "sys", "bloke", func(s string) { got.WriteString(s) })
 	require.NoError(t, err)
 	assert.Equal(t, "Hello", got.String())
 }
@@ -82,7 +85,7 @@ func TestStreamErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := New(tt.baseURL(t), tt.model, "").Stream(t.Context(), "s", "u", func(string) {})
+			err := New(tt.baseURL(t), tt.model, "").Stream(t.Context(), discard, "s", "u", func(string) {})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
 			assert.ErrorIs(t, err, tt.kind)

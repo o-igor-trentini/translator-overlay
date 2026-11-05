@@ -20,7 +20,7 @@ O projeto segue o padrão ports/adapters: o núcleo não conhece Wails, HTTP nem
 
 ```
 main.go                            só embute o frontend e chama o bootstrap
-internal/bootstrap/                raiz de composição: lê a config, monta os adapters e injeta na UI
+internal/bootstrap/                raiz de composição: lê a config, monta o logger e os adapters e injeta na UI
 internal/lookup/                   núcleo: portas Dictionary e LLM, Service e prompt
 internal/adapters/dictionaryapi/   Dictionary → dictionaryapi.dev
 internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
@@ -36,12 +36,14 @@ e2e/                               testes da interface com Playwright
 Para adicionar um fornecedor de IA, crie um adapter que implemente `lookup.LLM`:
 
 ```go
-Stream(ctx context.Context, system, user string, onText func(string)) error
+Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error
 ```
 
 e acrescente um `case` em `NewLLM`, em `internal/bootstrap/llm.go`.
 
 O que muda de um sistema operacional para outro (atalho padrão, controle de mídia) fica em `internal/bootstrap/platform_<so>.go`. A UI recebe tudo pronto pelo struct `ui.Deps` e não conhece nenhuma implementação concreta.
+
+As saídas de log ficam em `internal/bootstrap/logger.go`: hoje só stdout. Para gravar também em arquivo ou SQLite, acrescente um `slog.Handler` à lista.
 
 ## Restrições do projeto
 
@@ -60,6 +62,21 @@ O que muda de um sistema operacional para outro (atalho padrão, controle de mí
 
 - Objetiva e breve, em PT-BR, com linguagem humana.
 - Sem enrolação, narrativa ou verbosidade desnecessária.
+
+### Parâmetros
+
+- `ctx` vem primeiro; o logger (`log *slog.Logger`) vem em segundo. Sem `ctx`, o logger vem primeiro.
+
+### Logs
+
+- Use `log/slog`, nunca o pacote `log`.
+- Componente de vida longa (overlay, controle de mídia) recebe o logger na criação. Operação por requisição (portas, `lookup.Service`) recebe por parâmetro, para carregar os atributos daquela requisição.
+- Cada camada acrescenta o que sabe com `log.With(...)` e passa adiante, sem repetir o que veio de cima. `WithGroup` só para atributos próprios de um adapter (ex.: `openaicompat.model`).
+- Toda operação disparada pelo usuário (lookup, gravar ajustes) ganha um `trace_id` (`newTraceID` em `internal/ui`) no início; todas as linhas dela, inclusive as dos adapters, o carregam.
+- Mensagem fixa e curta; o que varia vai em atributo: `log.Error("lookup failed", "err", err)`. Chaves em snake_case: `trace_id`, `req_id`, `word`, `op`, `provider`, `model`, `status`, `err`, `duration`.
+- Níveis: `Error` para falha que o usuário vê; `Warn` para degradação recuperada (retry, atalho de reserva, IA desligada); `Info` para ciclo de vida; `Debug` para detalhe por requisição.
+- Adapters devolvem o erro sem logá-lo; quem trata decide o nível. Assim o erro não aparece duas vezes.
+- Nunca passe logger nil. Em teste, use `slog.New(slog.DiscardHandler)`, ou um `slog.NewJSONHandler` sobre um buffer para conferir o que foi logado.
 
 ### Interface
 

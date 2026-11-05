@@ -1,6 +1,9 @@
 package dictionaryapi
 
 import (
+	"bytes"
+	"encoding/json/v2"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -46,7 +49,7 @@ func TestLookup(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := c.Lookup(t.Context(), tt.word)
+			got, err := c.Lookup(t.Context(), discard, tt.word)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -75,7 +78,7 @@ func TestLookupErrors(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), "word")
+			_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), discard, "word")
 			if tt.wantErr == nil {
 				require.NoError(t, err)
 			} else {
@@ -86,11 +89,37 @@ func TestLookupErrors(t *testing.T) {
 	}
 }
 
+var discard = slog.New(slog.DiscardHandler)
+
+func TestLookupRetryLogs(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+		w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil)).With("trace_id", "t1")
+	_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), log, "word")
+	require.NoError(t, err)
+
+	var rec map[string]any
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &rec))
+	assert.Equal(t, "dictionary retrying", rec["msg"])
+	assert.Equal(t, "WARN", rec["level"])
+	assert.InDelta(t, http.StatusBadGateway, rec["status"], 0)
+	assert.Equal(t, "t1", rec["trace_id"])
+}
+
 func TestLookupUnreachable(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close() // nada mais escutando
 
-	_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), "word")
+	_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), discard, "word")
 	assert.ErrorIs(t, err, lookup.ErrUnavailable)
 }
