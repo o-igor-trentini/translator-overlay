@@ -25,10 +25,10 @@ async function search(page, word) {
   await page.locator("#q").press("Enter");
 }
 
-const entry = {
+const result = {
   word: "serendipity",
   phonetic: "/ˌsɛɹ.ənˈdɪp.ɪ.ti/",
-  meanings: [{ partOfSpeech: "noun", definitions: [{ definition: "A happy accident.", example: "Pure serendipity." }] }],
+  senses: [{ partOfSpeech: "noun", definition: "A happy accident.", example: "Pure serendipity." }],
 };
 
 test("busca mostra dicionário e explicação em streaming", async ({ page }) => {
@@ -38,10 +38,10 @@ test("busca mostra dicionário e explicação em streaming", async ({ page }) =>
   expect(await emitted(page, "lookup")).toEqual([{ id: 1, word: "serendipity", lang: "pt" }]);
   await expect(page.getByText("Looking up…")).toBeVisible();
 
-  await fire(page, "dict:result", { id: 1, entries: [entry] });
+  await fire(page, "dict:result", { id: 1, ...result });
   await expect(page.locator("#dict")).toContainText("Dictionary");
   await expect(page.locator("#head .word")).toHaveText("serendipity");
-  await expect(page.locator("#head .phon")).toHaveText(entry.phonetic);
+  await expect(page.locator("#head .phon")).toHaveText(result.phonetic);
   await expect(page.locator("#dict .tag")).toHaveText("noun");
   await expect(page.locator("#dict li")).toContainText("A happy accident.");
   await expect(page.locator("#dict .ex")).toHaveText("“Pure serendipity.”");
@@ -84,16 +84,29 @@ test("respostas de buscas antigas são ignoradas", async ({ page }) => {
   await search(page, "old");
   await search(page, "new");
 
-  await fire(page, "dict:result", { id: 1, entries: [entry] });
+  await fire(page, "dict:result", { id: 1, ...result });
   await fire(page, "explain:chunk", { id: 1, text: "stale" });
 
   await expect(page.getByText("Looking up…")).toBeVisible();
   await expect(page.locator("#explain")).toHaveText("Explaining…");
 });
 
+test("dicionário: a tradução substitui as definições em inglês", async ({ page }) => {
+  await show(page);
+  await search(page, "serendipity");
+  await fire(page, "dict:result", { id: 1, ...result });
+  await expect(page.locator("#dict li")).toContainText("A happy accident.");
+
+  await fire(page, "dict:result", { id: 1, ...result, senses: [{ ...result.senses[0], partOfSpeech: "substantivo", definition: "Um acaso feliz." }] });
+  await expect(page.locator("#dict .tag")).toHaveText("substantivo");
+  await expect(page.locator("#dict li")).toContainText("Um acaso feliz.");
+  await expect(page.locator("#dict li")).not.toContainText("A happy accident.");
+  await expect(page.locator("#dict .ex")).toHaveText("“Pure serendipity.”");
+});
+
 for (const tt of [
   { name: "erro do dicionário", result: { error: "unavailable" }, want: "DictionaryThe dictionary is offline right now. Try again in a few seconds.Try again" },
-  { name: "palavra não encontrada", result: { entries: [] }, want: "Not found in the dictionary." },
+  { name: "palavra não encontrada", result: { senses: [] }, want: "Not found in the dictionary." },
 ]) {
   test(`dicionário: ${tt.name}`, async ({ page }) => {
     await show(page);
@@ -140,19 +153,27 @@ test("histórico aparece com o campo vazio e busca a palavra", async ({ page }) 
   await expect(page.locator("#head .word")).toHaveText("serendipity");
 });
 
-test("Regenerate pede uma explicação nova", async ({ page }) => {
+test("Regenerate fica no rodapé e pede uma explicação nova", async ({ page }) => {
   await show(page);
   await search(page, "word");
+  const regen = page.locator("footer").getByRole("button", { name: "Regenerate" });
   await fire(page, "explain:chunk", { id: 1, text: "MEANING: palavra" });
-  await expect(page.getByRole("button", { name: "Regenerate" })).toHaveCount(0);
+  await expect(regen).toBeHidden();
   await fire(page, "explain:end", { id: 1 });
+  await expect(page.locator("#explain button")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Regenerate" }).click();
+  // Com o campo vazio, a lista do histórico toma o lugar do resultado e o botão some.
+  await page.locator("#q").fill("");
+  await expect(regen).toBeHidden();
+  await page.locator("#q").fill("word");
+
+  await regen.click();
   expect(await emitted(page, "lookup")).toEqual([
     { id: 1, word: "word", lang: "pt" },
     { id: 2, word: "word", lang: "pt", fresh: true },
   ]);
   await expect(page.locator("#explain")).toHaveText("Explaining…");
+  await expect(regen).toBeHidden();
 });
 
 test("seções desligadas não aparecem", async ({ page }) => {

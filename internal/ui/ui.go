@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 
@@ -27,10 +28,14 @@ type LookupRequest struct {
 	Fresh bool `json:"fresh,omitempty"`
 }
 
+// DictResult pode chegar duas vezes para o mesmo ID: em inglês e, depois, com
+// as definições traduzidas.
 type DictResult struct {
-	ID      int            `json:"id"`
-	Entries []lookup.Entry `json:"entries"`
-	Error   string         `json:"error,omitempty"` // código, traduzido pelo frontend
+	ID       int            `json:"id"`
+	Word     string         `json:"word,omitempty"`
+	Phonetic string         `json:"phonetic,omitempty"`
+	Senses   []lookup.Sense `json:"senses"`
+	Error    string         `json:"error,omitempty"` // código, traduzido pelo frontend
 }
 
 type ExplainChunk struct {
@@ -198,11 +203,14 @@ func (o *overlay) lookup(req LookupRequest) {
 
 	log := o.log.With("trace_id", newTraceID(), "req_id", req.ID, "word", word)
 	cached, _ := o.history.Get(word)
-	key := history.ExplainKey(lookup.PromptVersion, lookup.NormalizeLang(req.Lang), cfg.ExplainLength)
+	lang := lookup.NormalizeLang(req.Lang)
+	key := history.ExplainKey(lookup.PromptVersion, lang, cfg.ExplainLength)
 	// Toda busca entra no topo da lista, mesmo antes (ou sem) resultado para guardar.
 	o.saveHistory(log, word, nil)
 	if cfg.Dictionary {
-		go o.define(ctx, log.With("op", "define"), svc, req.ID, word, cached.Dict)
+		// A IA só traduz quando a explicação está ligada: desligada, ela pode nem estar rodando.
+		translate := cfg.AIEnabled && svc.LLM != nil && lang != "en"
+		go o.define(ctx, log.With("op", "define"), svc, req.ID, word, lang, translate, cached)
 	}
 	if cfg.AIEnabled {
 		text := cached.Explain[key]
@@ -219,22 +227,63 @@ func (o *overlay) saveHistory(log *slog.Logger, word string, fn func(*history.En
 	}
 }
 
-// define usa cached quando a palavra já está no histórico.
-func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word string, cached []lookup.Entry) {
-	if cached != nil {
+// define usa o que já está no histórico (cached) e, com translate, troca as
+// definições pela tradução em lang depois de mostrá-las em inglês.
+func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word, lang string, translate bool, cached history.Entry) {
+	entries := cached.Dict
+	if entries != nil {
 		log.Debug("cache hit")
-		o.app.Event.Emit("dict:result", DictResult{ID: id, Entries: cached})
+	} else {
+		var err error
+		entries, err = svc.Define(ctx, log, word)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Error("lookup failed", "err", err)
+				o.app.Event.Emit("dict:result", DictResult{ID: id, Error: friendly(err, dictCodes)})
+			}
+			return
+		}
+		if len(entries) > 0 {
+			o.saveHistory(log, word, func(e *history.Entry) { e.Dict = entries })
+		}
+	}
+	res := DictResult{ID: id}
+	if len(entries) > 0 {
+		res.Word, res.Phonetic = entries[0].Word, entries[0].Phonetic
+	}
+	senses := lookup.Senses(entries)
+	for i := range senses {
+		senses[i].PartOfSpeech = lookup.PartOfSpeech(senses[i].PartOfSpeech, lang)
+	}
+	res.Senses = senses
+	if !translate || len(senses) == 0 {
+		o.app.Event.Emit("dict:result", res)
 		return
 	}
-	entries, err := svc.Define(ctx, log, word)
-	res := DictResult{ID: id, Entries: entries}
-	if err != nil && ctx.Err() == nil {
-		log.Error("lookup failed", "err", err)
-		res.Error = friendly(err, dictCodes)
+	// Tradução guardada de outra regra de Senses não serve: o tamanho não bate.
+	defs := cached.DictTr[lang]
+	if len(defs) != len(senses) {
+		o.app.Event.Emit("dict:result", res)
+		texts := make([]string, len(senses))
+		for i, s := range senses {
+			texts[i] = s.Definition
+		}
+		var err error
+		defs, err = svc.Translate(ctx, log.With("op", "translate"), texts, lang)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Warn("translate definitions failed", "err", err)
+			}
+			return
+		}
+		o.saveHistory(log, word, func(e *history.Entry) { e.DictTr[lang] = defs })
 	}
-	if err == nil && len(entries) > 0 {
-		o.saveHistory(log, word, func(e *history.Entry) { e.Dict = entries })
+	// Cópia: o Emit em inglês acima pode ainda estar usando senses.
+	tr := slices.Clone(senses)
+	for i := range tr {
+		tr[i].Definition = defs[i]
 	}
+	res.Senses = tr
 	o.app.Event.Emit("dict:result", res)
 }
 

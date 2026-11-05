@@ -68,9 +68,11 @@ func TestSystemPromptTemplate(t *testing.T) {
 		name       string
 		short      bool
 		wantPhrase bool
+		// Exemplos na resposta modelo; o modelo tende a copiar a quantidade.
+		wantExamples int
 	}{
-		{name: "short", short: true},
-		{name: "long", short: false, wantPhrase: true},
+		{name: "short", short: true, wantExamples: 2},
+		{name: "long", short: false, wantPhrase: true, wantExamples: 3},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -83,6 +85,8 @@ func TestSystemPromptTemplate(t *testing.T) {
 			assert.Contains(t, p, "Brazilian Portuguese")
 			assert.Contains(t, p, "(substantivo, informal, britânico)", "resposta modelo no idioma pedido")
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "um cara gente boa"), "linhas extras só na longa")
+			sample := p[strings.Index(p, "Example answer"):]
+			assert.Equal(t, tt.wantExamples, strings.Count(sample, "EXAMPLE: "))
 		})
 	}
 }
