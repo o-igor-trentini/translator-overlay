@@ -21,6 +21,13 @@
   footer { display: flex; justify-content: space-between; padding: 6px 18px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
   footer button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0 4px; }
   footer button[aria-pressed="true"] { color: light-dark(#1d1d1f, #f5f5f7); font-weight: 600; }
+  [hidden] { display: none !important; }
+  #settings { flex: 1; overflow-y: auto; padding: 4px 18px 12px; }
+  #settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
+  #settings input:not([type=checkbox]), #settings select { font: inherit; color: inherit; padding: 4px 8px; width: 240px; border-radius: 6px; background: var(--field); border: none; }
+  #settings .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  #settings .actions button { font: inherit; padding: 4px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); color: inherit; cursor: pointer; }
+  #settingsErr { color: #d33; white-space: pre-wrap; }
 </style>
 </head>
 <body>
@@ -29,15 +36,37 @@
   <section id="dict"></section>
   <section id="explainBox"></section>
 </main>
+<form id="settings" hidden>
+  <h2>General</h2>
+  <label>Shortcut <input id="sShortcut" readonly placeholder="Press a key combination"></label>
+  <label>Launch at login <input type="checkbox" id="sAutostart"></label>
+  <h2>Features</h2>
+  <label>Dictionary lookup <input type="checkbox" id="sDictionary"></label>
+  <label>AI explanation <input type="checkbox" id="sAI"></label>
+  <label>Explanation length <select id="sLength"><option value="short">Short</option><option value="long">Long</option></select></label>
+  <label>Explanation language <select id="sLang"><option value="pt">Português</option><option value="en">English</option></select></label>
+  <h2>AI provider</h2>
+  <label>Provider <select id="sProvider">
+    <option value="ollama">Ollama (local)</option>
+    <option value="openai-compatible">OpenAI-compatible (LM Studio, llama.cpp…)</option>
+    <option value="openai">OpenAI (paid)</option>
+    <option value="anthropic">Anthropic (paid)</option>
+  </select></label>
+  <label>Model <input id="sModel" autocomplete="off" spellcheck="false"></label>
+  <label>Base URL <input id="sBaseURL" autocomplete="off" spellcheck="false"></label>
+  <label>API key <input id="sAPIKey" type="password" autocomplete="off"></label>
+  <p id="settingsErr" role="alert"></p>
+  <div class="actions"><button type="button" id="sCancel">Cancel</button><button type="submit">Save</button></div>
+</form>
 <footer>
-  <span>Enter to search · Esc to close</span>
-  <span>Explain in <button data-lang="pt">PT</button><button data-lang="en">EN</button></span>
+  <span>Enter to search · Esc to close · <button id="gear" title="Settings (Cmd+,)" aria-label="Settings">⚙︎</button></span>
+  <span id="langBar">Explain in <button data-lang="pt">PT</button><button data-lang="en">EN</button></span>
 </footer>
 <script type="module">
   import * as wails from "/wails/runtime.js";
   const $ = id => document.getElementById(id);
   const q = $("q"), dict = $("dict"), explainBox = $("explainBox");
-  let current = 0, lastWord = "", lang = "pt";
+  let current = 0, lastWord = "", lang = "pt", features = { dictionary: true, ai: true }, settings = null;
 
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
@@ -49,12 +78,18 @@
   function lookup(word) {
     lastWord = word;
     current++;
-    dict.replaceChildren(el("p", "note", "Looking up…"));
-    explainBox.replaceChildren(el("h2", "", "Context"), Object.assign(el("div"), { id: "explain" }));
+    dict.replaceChildren(...(features.dictionary ? [el("p", "note", "Looking up…")] : []));
+    explainBox.replaceChildren(...(features.ai ? [el("h2", "", "Context"), Object.assign(el("div"), { id: "explain" })] : []));
     wails.Events.Emit("lookup", { id: current, word, lang });
   }
 
-  wails.Events.On("overlay:shown", ev => { setLang(ev.data); q.focus(); q.select(); });
+  function applyShown(s) {
+    features = { dictionary: s.dictionary, ai: s.ai };
+    setLang(s.lang);
+    $("langBar").hidden = !s.ai;
+  }
+
+  wails.Events.On("overlay:shown", ({ data }) => { applyShown(data); showSettings(false); q.focus(); q.select(); });
 
   wails.Events.On("dict:result", ({ data }) => {
     if (data.id !== current) return;
@@ -94,8 +129,82 @@
     q.focus();
   });
 
+  // Settings view: same window, so the panel keeps floating over fullscreen apps.
+  const form = $("settings"), err = $("settingsErr");
+  const defaults = {
+    ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1" },
+    "openai-compatible": { model: "required", baseURL: "required, e.g. http://localhost:1234/v1" },
+    openai: { model: "required", baseURL: "https://api.openai.com/v1" },
+    anthropic: { model: "claude-haiku-5-5", baseURL: "not used" },
+  };
+  function showSettings(on) {
+    form.hidden = !on;
+    q.hidden = document.querySelector("main").hidden = on;
+    if (on) { err.textContent = ""; wails.Events.Emit("settings:get"); } else q.focus();
+  }
+  function providerHints() {
+    const d = defaults[$("sProvider").value];
+    $("sModel").placeholder = d.model;
+    $("sBaseURL").placeholder = d.baseURL;
+    $("sAPIKey").placeholder = $("sProvider").value === "ollama" ? "not needed" : "";
+  }
+  wails.Events.On("settings", ({ data }) => {
+    settings = data;
+    const c = data.config;
+    $("sShortcut").value = c.shortcut;
+    $("sAutostart").checked = data.autostart;
+    $("sDictionary").checked = c.dictionary;
+    $("sAI").checked = c.aiEnabled;
+    $("sLength").value = c.explainLength;
+    $("sLang").value = c.explainLang;
+    $("sProvider").value = c.ai.provider || "ollama";
+    $("sModel").value = c.ai.model ?? "";
+    $("sBaseURL").value = c.ai.baseURL ?? "";
+    $("sAPIKey").value = c.ai.apiKey ?? "";
+    providerHints();
+  });
+  wails.Events.On("settings:error", ({ data }) => { err.textContent = data; });
+  wails.Events.On("settings:saved", ({ data }) => { applyShown(data); showSettings(false); });
+  $("sProvider").addEventListener("change", providerHints);
+  $("gear").addEventListener("click", () => showSettings(form.hidden));
+  $("sCancel").addEventListener("click", () => showSettings(false));
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    err.textContent = "";
+    if ($("sShortcut").value === "Cmd+Shift+Space") return err.textContent = "Cmd+Shift+Space opens Siri on macOS; pick another shortcut.";
+    wails.Events.Emit("settings:save", {
+      autostart: $("sAutostart").checked,
+      config: {
+        ...settings.config,
+        shortcut: $("sShortcut").value,
+        dictionary: $("sDictionary").checked,
+        aiEnabled: $("sAI").checked,
+        explainLength: $("sLength").value,
+        explainLang: $("sLang").value,
+        ai: { provider: $("sProvider").value, model: $("sModel").value.trim(), baseURL: $("sBaseURL").value.trim(), apiKey: $("sAPIKey").value.trim() },
+      },
+    });
+  });
+
+  // Records the pressed combination as a Wails accelerator, e.g. "Option+Space".
+  const keyName = code =>
+    /^Key[A-Z]$/.test(code) ? code.slice(3) :
+    /^Digit\d$/.test(code) ? code.slice(5) :
+    /^F\d{1,2}$/.test(code) ? code :
+    { Space: "Space", Enter: "Enter", Tab: "Tab", ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down" }[code];
+  $("sShortcut").addEventListener("keydown", e => {
+    if (e.key === "Escape") return;
+    e.preventDefault();
+    const key = keyName(e.code);
+    const mods = [e.ctrlKey && "Ctrl", e.altKey && "Option", e.shiftKey && "Shift", e.metaKey && "Cmd"].filter(Boolean);
+    if (key && mods.length) $("sShortcut").value = [...mods, key].join("+");
+  });
+
   q.addEventListener("keydown", e => { if (e.key === "Enter" && q.value.trim()) lookup(q.value.trim()); });
-  addEventListener("keydown", e => { if (e.key === "Escape") wails.Events.Emit("overlay:hide"); });
+  addEventListener("keydown", e => {
+    if (e.key === "Escape") wails.Events.Emit("overlay:hide");
+    if (e.metaKey && e.key === ",") { e.preventDefault(); showSettings(form.hidden); }
+  });
 </script>
 </body>
 </html>

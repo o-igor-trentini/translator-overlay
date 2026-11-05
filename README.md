@@ -53,6 +53,7 @@ A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem cha
 | Buscar | `Enter` |
 | Fechar | `Esc` (ou clicar fora) |
 | Idioma da explicação | botões **PT** / **EN** no rodapé |
+| Ajustes | `Cmd+,` ou o botão ⚙︎ no rodapé |
 
 O overlay aparece por cima do app em tela cheia (navegador, IINA, QuickTime etc.) sem trocar de área de trabalho, e o foco volta para o vídeo quando ele fecha.
 
@@ -71,51 +72,36 @@ A primeira busca depois de um tempo parado pode levar alguns segundos, porque o 
 
 ## Configuração
 
-A configuração fica em `~/Library/Application Support/translator-overlay/config.json`. O arquivo é criado quando você troca o idioma pela primeira vez, e você pode criá-lo à mão. Todos os campos são opcionais:
+Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou ⚙︎), e as mudanças valem na hora, sem reiniciar o app:
 
-```json
-{
-  "explainLang": "pt",
-  "shortcut": "Option+Space",
-  "ai": {
-    "provider": "ollama",
-    "model": "gemma3:4b",
-    "baseURL": "",
-    "apiKey": ""
-  }
-}
-```
+| Ajuste | Padrão |
+|---|---|
+| Atalho | `Option+Space` no macOS, `Ctrl+Shift+Space` nos outros sistemas (ainda não testados). Clique no campo e aperte a combinação; evite `Cmd+Shift+Space`, que no macOS 27 aciona a Siri |
+| Iniciar com o computador | desligado |
+| Busca no dicionário | ligada |
+| Explicação por IA | ligada |
+| Tamanho da explicação | longa (a curta traz só o significado principal e um exemplo) |
+| Idioma da explicação | português |
+| Fornecedor de IA, modelo, base URL e chave | Ollama local com `gemma3:4b` |
+
+Pelo menos uma das duas funções (dicionário ou IA) precisa ficar ligada. Uma configuração de IA inválida não impede o app de abrir: a seção Contexto mostra o erro até você corrigir nos ajustes.
+
+As configurações ficam em `~/Library/Application Support/translator-overlay/config.json`. O arquivo só pode ser lido pelo seu usuário, porque pode conter a chave de API. Não é preciso editá-lo à mão; ele só serve para backup.
+
+**Iniciar com o computador** registra um LaunchAgent em `~/Library/LaunchAgents/` apontando para o binário que está rodando. Ative a opção rodando `bin/translator-overlay`, não `go run`, e ative de novo se mover o binário.
 
 ### Fornecedores de IA
 
-| `provider` | Para quê | `baseURL` padrão | `model` padrão | `apiKey` |
+| Fornecedor | Para quê | Base URL padrão | Modelo padrão | Chave |
 |---|---|---|---|---|
-| `ollama` (padrão) | Ollama local | `http://localhost:11434/v1` | `gemma3:4b` | não precisa |
-| `openai-compatible` | LM Studio, llama.cpp ou qualquer servidor compatível com a API da OpenAI | obrigatório (ex.: `http://localhost:1234/v1`) | obrigatório | se o servidor exigir |
-| `openai` | OpenAI (pago) | `https://api.openai.com/v1` | obrigatório | obrigatória |
-| `anthropic` | Claude (pago) | n/a | `claude-haiku-5-5` | obrigatória (ou a variável `ANTHROPIC_API_KEY`) |
+| Ollama (padrão) | Ollama local | `http://localhost:11434/v1` | `gemma3:4b` | não precisa |
+| OpenAI-compatible | LM Studio, llama.cpp ou qualquer servidor compatível com a API da OpenAI | obrigatória (ex.: `http://localhost:1234/v1`) | obrigatório | se o servidor exigir |
+| OpenAI | OpenAI (pago) | `https://api.openai.com/v1` | obrigatório | obrigatória |
+| Anthropic | Claude (pago) | n/a | `claude-haiku-5-5` | obrigatória |
 
-Exemplo com outro modelo no Ollama (baixe antes com `ollama pull qwen2.5:7b`):
+Para usar outro modelo no Ollama, baixe antes (`ollama pull qwen2.5:7b`) e digite o nome no campo Modelo.
 
-```json
-{ "ai": { "provider": "ollama", "model": "qwen2.5:7b" } }
-```
-
-Um `provider` inválido ou sem um campo obrigatório faz o app parar já na inicialização, com uma mensagem dizendo o que falta. Reinicie o app depois de editar o arquivo.
-
-> Os fornecedores `openai` e `anthropic` estão implementados, mas ainda não foram testados contra as APIs reais.
-
-### Atalho
-
-O padrão é `Option+Space` no macOS e `Ctrl+Shift+Space` nos outros sistemas (ainda não testados).
-
-Troque o atalho pelo campo `shortcut` ou, sem editar o arquivo, pela variável de ambiente:
-
-```sh
-OVERLAY_SHORTCUT="Ctrl+Option+T" ./bin/translator-overlay
-```
-
-Evite `Cmd+Shift+Space`: no macOS 27 ele aciona a Siri.
+> Os fornecedores OpenAI e Anthropic estão implementados, mas ainda não foram testados contra as APIs reais.
 
 ## Solução de problemas
 
@@ -123,7 +109,7 @@ Evite `Cmd+Shift+Space`: no macOS 27 ele aciona a Siri.
 |---|---|
 | `can't reach http://localhost:11434/v1, is the server running?` | O Ollama não está rodando: `brew services start ollama` |
 | `model "..." not found` | O modelo não foi baixado: `ollama pull <modelo>` |
-| O atalho não abre nada | Outro app usa o mesmo atalho; troque o `shortcut` |
+| O atalho não abre nada | Outro app usa o mesmo atalho; escolha outro nos ajustes. Se o sistema recusar o atalho salvo na inicialização, o app volta para o padrão (`Option+Space`) |
 | `Not found in the dictionary.` | O dicionário só cobre palavras em inglês e não tem gírias ou expressões; a seção Contexto continua funcionando |
 
 ## Arquitetura
@@ -139,7 +125,7 @@ internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
 internal/adapters/anthropic/       LLM → Claude
 internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS)
 internal/config/                   leitura e gravação do config.json
-internal/ui/                       overlay Wails: janela, atalho e eventos
+internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
 frontend/index.html                interface (HTML/JS puro, sem build)
 ```
 

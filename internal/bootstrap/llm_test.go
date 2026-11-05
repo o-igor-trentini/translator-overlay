@@ -10,7 +10,6 @@ import (
 )
 
 func TestNewLLM(t *testing.T) {
-	t.Setenv("ANTHROPIC_API_KEY", "")
 	ok := []struct {
 		ai   config.AI
 		want any

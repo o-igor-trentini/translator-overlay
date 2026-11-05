@@ -4,6 +4,7 @@ package lookup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -46,9 +47,16 @@ func (s Service) Define(ctx context.Context, word string) ([]Entry, error) {
 	return s.Dict.Lookup(ctx, word)
 }
 
-// Explain streams an explanation of word written in lang ("pt" or "en").
-func (s Service) Explain(ctx context.Context, word, lang string, onText func(string)) error {
-	return s.LLM.Stream(ctx, systemPrompt(NormalizeLang(lang)), word, onText)
+// ErrNoLLM means the AI provider isn't configured correctly.
+var ErrNoLLM = errors.New("AI isn't configured, fix it in Settings")
+
+// Explain streams an explanation of word written in lang ("pt" or "en");
+// length "short" asks for just the main meaning.
+func (s Service) Explain(ctx context.Context, word, lang, length string, onText func(string)) error {
+	if s.LLM == nil {
+		return ErrNoLLM
+	}
+	return s.LLM.Stream(ctx, systemPrompt(NormalizeLang(lang), length == "short"), word, onText)
 }
 
 var langNames = map[string]string{"pt": "Brazilian Portuguese", "en": "English"}
@@ -61,7 +69,14 @@ func NormalizeLang(lang string) string {
 	return "pt"
 }
 
-func systemPrompt(lang string) string {
+func systemPrompt(lang string, short bool) string {
+	if short {
+		return fmt.Sprintf(`You help a learner who meets unknown English words in subtitles of films and series.
+Explain the word or expression the user sends in at most 5 short lines: its most common meaning and where it is used (formal, informal, slang), then one natural example sentence.
+Write the explanation in %s, but keep the example sentence in English.
+If the input looks misspelled, say which word you think was meant and explain that one.
+Plain text only, no markdown symbols.`, langNames[lang])
+	}
 	return fmt.Sprintf(`You help a learner who meets unknown English words in subtitles of films and series.
 Explain the word or expression the user sends. Write the explanation in %s, but keep every example sentence in English.
 Cover, briefly:

@@ -2,8 +2,9 @@
 package ui
 
 import (
-	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"strings"
@@ -38,9 +39,23 @@ type ExplainEnd struct {
 	Error string `json:"error,omitempty"`
 }
 
+// Settings is what the settings view reads and saves.
+type Settings struct {
+	Config    config.Config `json:"config"`
+	Autostart bool          `json:"autostart"` // launch at login
+}
+
+// Shown tells the search view which sections are on.
+type Shown struct {
+	Lang       string `json:"lang"`
+	Dictionary bool   `json:"dictionary"`
+	AI         bool   `json:"ai"`
+}
+
 func init() {
 	application.RegisterEvent[LookupRequest]("lookup")
 	application.RegisterEvent[string]("config:lang")
+	application.RegisterEvent[Settings]("settings:save")
 }
 
 // Player is the port for pausing media while the overlay is open.
@@ -50,12 +65,86 @@ type Player interface {
 }
 
 type overlay struct {
-	app *application.App
-	svc lookup.Service
+	app    *application.App
+	newLLM func(config.AI) (lookup.LLM, error)
+	toggle func()
 
-	mu     sync.Mutex
+	saveMu sync.Mutex // one settings save at a time
+
+	mu     sync.Mutex // guards the fields below
+	svc    lookup.Service
 	cfg    config.Config
 	cancel context.CancelFunc
+}
+
+func (o *overlay) shown() Shown {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return Shown{Lang: o.cfg.ExplainLang, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled}
+}
+
+func (o *overlay) settings() Settings {
+	o.mu.Lock()
+	cfg := o.cfg
+	o.mu.Unlock()
+	on, err := o.app.Autostart.IsEnabled()
+	if err != nil {
+		log.Printf("autostart status: %v", err)
+	}
+	return Settings{Config: cfg, Autostart: on}
+}
+
+// saveSettings applies s and persists it; on error nothing the user can notice changes.
+func (o *overlay) saveSettings(s Settings) error {
+	o.saveMu.Lock()
+	defer o.saveMu.Unlock()
+	c := s.Config
+	if !c.Dictionary && !c.AIEnabled {
+		return errors.New("turn on the dictionary, the AI or both")
+	}
+	if c.ExplainLength != "short" && c.ExplainLength != "long" {
+		return errors.New(`explanation length must be "short" or "long"`)
+	}
+	if c.Shortcut == "" {
+		return errors.New("pick a shortcut")
+	}
+	c.ExplainLang = lookup.NormalizeLang(c.ExplainLang)
+
+	o.mu.Lock()
+	old, svc := o.cfg, o.svc
+	o.mu.Unlock()
+
+	if c.AI != old.AI {
+		llm, err := o.newLLM(c.AI)
+		if err != nil {
+			return err
+		}
+		svc.LLM = llm
+	}
+	// Not under o.mu: Register runs on the main thread, where toggle takes o.mu.
+	if c.Shortcut != old.Shortcut {
+		if err := o.app.GlobalShortcut.Register(c.Shortcut, o.toggle); err != nil {
+			return fmt.Errorf("shortcut %q: %w", c.Shortcut, err)
+		}
+		if err := o.app.GlobalShortcut.Unregister(old.Shortcut); err != nil {
+			log.Printf("unregister %s: %v", old.Shortcut, err)
+		}
+	}
+	if on, err := o.app.Autostart.IsEnabled(); err != nil || on != s.Autostart {
+		if s.Autostart {
+			err = o.app.Autostart.Enable()
+		} else {
+			err = o.app.Autostart.Disable()
+		}
+		if err != nil {
+			return fmt.Errorf("launch at login: %w", err)
+		}
+	}
+
+	o.mu.Lock()
+	o.cfg, o.svc = c, svc
+	o.mu.Unlock()
+	return c.Save()
 }
 
 func (o *overlay) lookup(req LookupRequest) {
@@ -69,26 +158,35 @@ func (o *overlay) lookup(req LookupRequest) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	o.cancel = cancel
+	svc, cfg := o.svc, o.cfg
 	o.mu.Unlock()
 
-	go func() {
-		entries, err := o.svc.Define(ctx, word)
-		res := DictResult{ID: req.ID, Entries: entries}
-		if err != nil {
-			res.Error = err.Error()
-		}
-		o.app.Event.Emit("dict:result", res)
-	}()
-	go func() {
-		err := o.svc.Explain(ctx, word, req.Lang, func(text string) {
-			o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: text})
-		})
-		end := ExplainEnd{ID: req.ID}
-		if err != nil && ctx.Err() == nil {
-			end.Error = err.Error()
-		}
-		o.app.Event.Emit("explain:end", end)
-	}()
+	if cfg.Dictionary {
+		go o.define(ctx, svc, req.ID, word)
+	}
+	if cfg.AIEnabled {
+		go o.explain(ctx, svc, req, word, cfg.ExplainLength)
+	}
+}
+
+func (o *overlay) define(ctx context.Context, svc lookup.Service, id int, word string) {
+	entries, err := svc.Define(ctx, word)
+	res := DictResult{ID: id, Entries: entries}
+	if err != nil {
+		res.Error = err.Error()
+	}
+	o.app.Event.Emit("dict:result", res)
+}
+
+func (o *overlay) explain(ctx context.Context, svc lookup.Service, req LookupRequest, word, length string) {
+	err := svc.Explain(ctx, word, req.Lang, length, func(text string) {
+		o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: text})
+	})
+	end := ExplainEnd{ID: req.ID}
+	if err != nil && ctx.Err() == nil {
+		end.Error = err.Error()
+	}
+	o.app.Event.Emit("explain:end", end)
 }
 
 func (o *overlay) setLang(lang string) {
@@ -102,16 +200,19 @@ func (o *overlay) setLang(lang string) {
 
 // Deps is everything the overlay needs; the bootstrap package builds it.
 type Deps struct {
-	Assets   fs.FS
-	Service  lookup.Service
-	Player   Player
-	Config   config.Config
-	Shortcut string // Wails accelerator, e.g. "Option+Space"
+	Assets  fs.FS
+	Service lookup.Service // LLM may be nil when the AI config is invalid
+	NewLLM  func(config.AI) (lookup.LLM, error)
+	Player  Player
+	Config  config.Config // Shortcut is a Wails accelerator, e.g. "Option+Space"
+	// DefaultShortcut replaces Config.Shortcut when the OS rejects it, so a bad
+	// saved shortcut can still be fixed from the settings view.
+	DefaultShortcut string
 }
 
-// Run shows nothing until d.Shortcut is pressed, then toggles the overlay.
+// Run shows nothing until d.Config.Shortcut is pressed, then toggles the overlay.
 func Run(d Deps) error {
-	player, shortcut := d.Player, d.Shortcut
+	player, shortcut := d.Player, d.Config.Shortcut
 	app := application.New(application.Options{
 		Name: "Translator Overlay",
 		Mac: application.MacOptions{
@@ -120,7 +221,7 @@ func Run(d Deps) error {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(d.Assets)},
 	})
-	o := &overlay{app: app, svc: d.Service, cfg: d.Config}
+	o := &overlay{app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:           "Translator Overlay",
@@ -146,7 +247,7 @@ func Run(d Deps) error {
 		win.Hide()
 		player.Resume()
 	}
-	toggle := func() {
+	o.toggle = func() {
 		if win.IsVisible() {
 			hide()
 			return
@@ -154,18 +255,31 @@ func Run(d Deps) error {
 		player.PauseIfPlaying()
 		win.Show()
 		win.Focus()
-		o.mu.Lock()
-		lang := cmp.Or(o.cfg.ExplainLang, "pt")
-		o.mu.Unlock()
-		app.Event.Emit("overlay:shown", lang)
+		app.Event.Emit("overlay:shown", o.shown())
 	}
-	if err := app.GlobalShortcut.Register(shortcut, toggle); err != nil {
-		return err
+	if err := app.GlobalShortcut.Register(shortcut, o.toggle); err != nil {
+		if shortcut == d.DefaultShortcut {
+			return fmt.Errorf("shortcut %q: %w", shortcut, err)
+		}
+		log.Printf("shortcut %q: %v; falling back to %s", shortcut, err, d.DefaultShortcut)
+		shortcut = d.DefaultShortcut
+		if err := app.GlobalShortcut.Register(shortcut, o.toggle); err != nil {
+			return fmt.Errorf("shortcut %q: %w", shortcut, err)
+		}
+		o.cfg.Shortcut = shortcut // settings show what actually works
 	}
 
 	app.Event.On("overlay:hide", func(*application.CustomEvent) { hide() })
 	app.Event.On("lookup", func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
 	app.Event.On("config:lang", func(e *application.CustomEvent) { o.setLang(e.Data.(string)) })
+	app.Event.On("settings:get", func(*application.CustomEvent) { app.Event.Emit("settings", o.settings()) })
+	app.Event.On("settings:save", func(e *application.CustomEvent) {
+		if err := o.saveSettings(e.Data.(Settings)); err != nil {
+			app.Event.Emit("settings:error", err.Error())
+			return
+		}
+		app.Event.Emit("settings:saved", o.shown())
+	})
 
 	// NSPanel closes itself on Esc (cancelOperation:); a closed window is destroyed
 	// and can't be shown again, so turn every close into a hide.

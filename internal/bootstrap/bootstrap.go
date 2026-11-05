@@ -7,7 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"io/fs"
-	"os"
+	"log"
 
 	"translator-overlay/internal/adapters/dictionaryapi"
 	"translator-overlay/internal/config"
@@ -35,17 +35,20 @@ func build(assets fs.FS) (ui.Deps, error) {
 	if err != nil {
 		return ui.Deps{}, fmt.Errorf("load config: %w", err)
 	}
+	// A bad AI config must not stop the app: it is fixed from the settings view.
 	llm, err := NewLLM(cfg.AI)
 	if err != nil {
-		p, _ := config.Path()
-		return ui.Deps{}, fmt.Errorf("%s: %w", p, err)
+		log.Printf("AI disabled until fixed in settings: %v", err)
 	}
 	plat := newPlatform()
+	cfg.Shortcut = cmp.Or(cfg.Shortcut, plat.defaultShortcut)
 	return ui.Deps{
-		Assets:   assets,
-		Service:  lookup.Service{Dict: dictionaryapi.New(), LLM: llm},
-		Player:   plat.player,
-		Config:   cfg,
-		Shortcut: cmp.Or(os.Getenv("OVERLAY_SHORTCUT"), cfg.Shortcut, plat.defaultShortcut),
+		Assets:  assets,
+		Service: lookup.Service{Dict: dictionaryapi.New(), LLM: llm},
+		NewLLM:  NewLLM,
+		Player:  plat.player,
+		Config:  cfg,
+
+		DefaultShortcut: plat.defaultShortcut,
 	}, nil
 }
