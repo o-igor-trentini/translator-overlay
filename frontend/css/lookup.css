@@ -6,7 +6,15 @@
 #q:focus-visible { outline: none; } /* o cursor já mostra o foco; o campo ocupa a barra inteira */
 
 main { flex: 1; display: flex; flex-direction: column; gap: var(--space-lg); overflow-y: auto; overflow-wrap: break-word; padding: var(--space-xl) var(--gutter); background: var(--bg-content); }
-main > :empty, section:empty { display: none; }
+main > :empty, #dict:empty, #explainBox:empty { display: none; }
+
+/* Loading: ocupa a área do resultado até o dicionário e a IA terminarem. */
+#loading { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-md); font-size: var(--text-md); color: var(--muted); }
+.spinner { width: var(--spinner); aspect-ratio: 1; box-sizing: border-box; border: var(--spinner-w) solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin var(--spin-duration) linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: pulse var(--pulse-duration) ease-in-out infinite; } }
+.notice { margin: 0; font-size: var(--text-lg); color: var(--text-body); }
 
 #head { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--space-md); padding: 0 var(--space-xs); }
 .word { font: 500 var(--text-display)/1.1 var(--font-display); color: var(--text-strong); }

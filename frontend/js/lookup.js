@@ -29,24 +29,64 @@ export function renderRecent() {
   });
   $("recent").replaceChildren(...(on ? [el("h2", "caps", t("recent.title")), listOf(items)] : []));
   for (const id of ["head", "dict", "explainBox"]) $(id).hidden = on;
+  $("loading").hidden = on || !loading();
   $("regen").hidden = on || !state.canRegen;
 }
+
+const loading = () => state.pending.dict || state.pending.ai;
+// Mesma regra de lookup.IsPhrase no Go: frase não vai ao dicionário.
+const isPhrase = word => /\s/.test(word);
+const sameWord = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 // fresh pede ao Go uma explicação nova no lugar da guardada no histórico.
 function lookup(word, fresh = false) {
   state.lastWord = word;
   state.canRegen = false;
-  state.recent = [word, ...state.recent.filter(w => w.toLowerCase() !== word.toLowerCase())];
-  renderRecent();
+  state.recent = [word, ...state.recent.filter(w => !sameWord(w, word))];
   const id = ++state.current;
-  $("head").replaceChildren(el("span", "word", word), el("span", "phon"));
-  // Mesma regra de lookup.IsPhrase no Go: frase não vai ao dicionário.
-  const phrase = /\s/.test(word);
-  dict.replaceChildren(...(state.features.dictionary ? [el("p", "note", t(phrase ? "dict.phrase" : "dict.loading"))] : []));
-  state.explainText = "", state.explainDone = false;
-  explainBox.replaceChildren(...(state.features.ai ? [el("h2", "caps icon", t("ai.title")), Object.assign(el("div"), { id: "explain" })] : []));
-  if (state.features.ai) renderExplain();
+  state.pending = { dict: state.features.dictionary && !isPhrase(word), ai: state.features.ai };
+  state.dictData = state.explainEnd = null;
+  state.explainText = "";
+  for (const e of [$("head"), dict, explainBox]) e.replaceChildren();
+  renderRecent();
+  finish();
   wails.Events.Emit(ev.lookup, { id, word, lang: state.lang, ...(fresh && { fresh }) });
+}
+
+function renderDict(word, data) {
+  if (isPhrase(word)) return dict.replaceChildren(el("p", "note", t("dict.phrase")));
+  if (data.error) return dict.replaceChildren(el("h2", "caps icon", t("dict.title")), alertBox(t("dict.err." + data.error)));
+  if (!data.senses?.length) return dict.replaceChildren(el("p", "note", t("dict.notFound")));
+  const ul = el("ul", "list");
+  for (const d of data.senses) {
+    const li = el("li");
+    li.append(el("span", "tag", d.partOfSpeech), d.definition);
+    if (d.example) li.append(el("div", "ex", "“" + d.example + "”"));
+    ul.append(li);
+  }
+  dict.replaceChildren(el("h2", "caps icon", t("dict.title")), ul);
+}
+
+// Monta a busca de uma vez, quando o dicionário e a IA (os que estão ligados) responderam.
+function finish() {
+  if (loading()) return;
+  const { lastWord: word, dictData, explainEnd: end } = state;
+  if (end?.notEnglish) {
+    // Não é inglês: nada de dicionário nem explicação, e o Go já tirou do histórico.
+    const msg = end.language ? t("notEnglish", { word, language: end.language }) : t("notEnglish.plain", { word });
+    $("head").replaceChildren(el("p", "notice", msg));
+    state.recent = state.recent.filter(w => !sameWord(w, word));
+    return renderRecent();
+  }
+  $("head").replaceChildren(el("span", "word", dictData?.word || word), el("span", "phon", dictData?.phonetic ?? ""));
+  if (state.features.dictionary) renderDict(word, dictData ?? {});
+  if (state.features.ai) {
+    explainBox.replaceChildren(el("h2", "caps icon", t("ai.title")), Object.assign(el("div"), { id: "explain" }));
+    renderExplain();
+    if (end.error) $("explain").append(alertBox(t("ai.err." + end.error)));
+    else state.canRegen = !!state.explainText.trim();
+  }
+  renderRecent();
 }
 
 // "system" (ou ausente) volta ao color-scheme do CSS, que segue o macOS.
@@ -65,33 +105,21 @@ export function applyShown(s) {
 
 wails.Events.On(ev.dictResult, ({ data }) => {
   if (data.id !== state.current) return;
-  if (data.error) return dict.replaceChildren(el("h2", "caps icon", t("dict.title")), alertBox(t("dict.err." + data.error)));
-  if (!data.senses?.length) return dict.replaceChildren(el("p", "note", t("dict.notFound")));
-  $("head").querySelector(".word").textContent = data.word;
-  $("head").querySelector(".phon").textContent = data.phonetic ?? "";
-  const ul = el("ul", "list");
-  for (const d of data.senses) {
-    const li = el("li");
-    li.append(el("span", "tag", d.partOfSpeech), d.definition);
-    if (d.example) li.append(el("div", "ex", "“" + d.example + "”"));
-    ul.append(li);
-  }
-  dict.replaceChildren(el("h2", "caps icon", t("dict.title")), ul);
+  state.dictData = data;
+  state.pending.dict = false;
+  finish();
 });
 
+// Os pedaços só se acumulam: a explicação aparece inteira no fim.
 wails.Events.On(ev.explainChunk, ({ data }) => {
-  if (data.id !== state.current) return;
-  state.explainText += data.text;
-  renderExplain();
+  if (data.id === state.current) state.explainText += data.text;
 });
 
 wails.Events.On(ev.explainEnd, ({ data }) => {
   if (data.id !== state.current) return;
-  state.explainDone = true;
-  renderExplain();
-  if (data.error) return $("explain").append(alertBox(t("ai.err." + data.error)));
-  state.canRegen = !!state.explainText.trim();
-  renderRecent();
+  state.explainEnd = data;
+  state.pending.ai = false;
+  finish();
 });
 
 $("regen").addEventListener("click", () => { lookup(state.lastWord, true); q.focus(); });

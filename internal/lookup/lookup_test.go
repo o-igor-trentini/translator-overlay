@@ -85,7 +85,7 @@ func TestSystemPromptTemplate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := systemPrompt(LangPT, tt.short)
-			for _, label := range []string{"CORRECTION:", "MEANING:", "EXAMPLE:"} {
+			for _, label := range []string{"NOT_ENGLISH:", "CORRECTION:", "MEANING:", "EXAMPLE:"} {
 				assert.Contains(t, p, label)
 			}
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "PHRASE:"))
@@ -94,6 +94,31 @@ func TestSystemPromptTemplate(t *testing.T) {
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "um cara gente boa"), "linhas extras só na longa")
 			sample := p[strings.Index(p, "Example answer"):]
 			assert.Equal(t, tt.wantExamples, strings.Count(sample, "EXAMPLE: "))
+		})
+	}
+}
+
+func TestNotEnglish(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		text     string
+		wantLang string
+		wantOK   bool
+	}{
+		{name: "marked", text: "NOT_ENGLISH: português", wantLang: "português", wantOK: true},
+		{name: "lowercase label and spaces", text: "  not_english :  Portuguese \n", wantLang: "Portuguese", wantOK: true},
+		{name: "after other lines", text: "CORRECTION: bom dia\nNOT_ENGLISH: português", wantLang: "português", wantOK: true},
+		{name: "no language", text: "NOT_ENGLISH:", wantOK: true},
+		{name: "normal answer", text: "MEANING: (substantivo, neutro) pomada\nEXAMPLE: Put some salve on it."},
+		{name: "label only mentioned mid-line", text: "MEANING: not NOT_ENGLISH: x"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			lang, ok := NotEnglish(tt.text)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.wantLang, lang)
 		})
 	}
 }
@@ -134,7 +159,7 @@ func TestPhrasePromptTemplate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := phrasePrompt(LangPT, tt.short)
-			for _, label := range []string{"CORRECTION:", "NOTE:", "MEANING:", "EXAMPLE:"} {
+			for _, label := range []string{"NOT_ENGLISH:", "CORRECTION:", "NOTE:", "MEANING:", "EXAMPLE:"} {
 				assert.Contains(t, p, label)
 			}
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "PHRASE:"))

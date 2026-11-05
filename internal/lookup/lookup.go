@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -105,11 +106,11 @@ var langNames = map[Lang]string{LangPT: "Brazilian Portuguese", LangEN: "English
 
 // PromptVersion muda junto com o prompt, para o histórico não servir
 // explicações geradas pelo prompt antigo.
-const PromptVersion = "3"
+const PromptVersion = "4"
 
 // PhrasePromptVersion é o equivalente para frases. Separado para que mudar um
 // prompt não descarte o cache do outro.
-const PhrasePromptVersion = "p1"
+const PhrasePromptVersion = "p2"
 
 // Resposta modelo no idioma pedido: sem ela, modelos pequenos (gemma3:4b)
 // respondem em inglês e variam maiúsculas e aspas. As linhas extras só entram
@@ -123,6 +124,25 @@ var examples = map[Lang]struct{ short, long string }{
 		short: "MEANING: (noun, informal, british) a man, a guy\nEXAMPLE: That bloke over there owes me twenty quid.\nEXAMPLE: He's a decent bloke, you'll like him.",
 		long:  "\nEXAMPLE: Some bloke at the pub told me about it.\nPHRASE: a good bloke — a nice, decent man",
 	},
+}
+
+// notEnglishRule vale para os dois prompts. Palavra que existe em inglês segue
+// o fluxo normal mesmo sendo comum em outro idioma ("salve" é pomada).
+func notEnglishRule(lang Lang) string {
+	return fmt.Sprintf(`NOT_ENGLISH: <the language it is, written in %s>   (only when the input is not English at all, like "bom dia" or "obrigado"; then write only this line)
+`, langNames[lang])
+}
+
+var notEnglishLine = regexp.MustCompile(`(?im)^\s*NOT_ENGLISH\s*:\s*(.*)$`)
+
+// NotEnglish diz se a resposta da IA marcou a busca como não inglesa e em
+// qual idioma ela parece estar (pode vir vazio).
+func NotEnglish(text string) (lang string, ok bool) {
+	m := notEnglishLine.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	return strings.TrimSpace(m[1]), true
 }
 
 // NormalizeLang returns lang if supported, else LangPT.
@@ -145,7 +165,7 @@ func systemPrompt(lang Lang, short bool) string {
 	}
 	return fmt.Sprintf(`You help a learner who meets unknown English words in subtitles of films and series.
 Answer about the word or expression the user sends, using only the lines below. Start each line with its label exactly as shown.
-CORRECTION: <the intended word>   (only when the input is misspelled; otherwise leave this line out)
+%sCORRECTION: <the intended word>   (only when the input is misspelled; otherwise leave this line out)
 MEANING: (<part of speech>, <register>) <short meaning>   (%s)
 EXAMPLE: <natural English sentence, like dialogue from a series>   (%s)
 %sWrite the part of speech, the register and every meaning in %s; only example sentences and expressions stay in English.
@@ -153,7 +173,7 @@ Register is formal, neutral, informal or slang, plus British or American when it
 Write the part of speech and the register in lowercase. No other text, no quotes, no markdown symbols.
 
 Example answer for the word "bloke":
-%s`, meanings, exampleLines, phrases, langNames[lang], sample)
+%s`, notEnglishRule(lang), meanings, exampleLines, phrases, langNames[lang], sample)
 }
 
 var phraseExamples = map[Lang]struct{ short, long string }{
@@ -181,7 +201,7 @@ func phrasePrompt(lang Lang, short bool) string {
 	return fmt.Sprintf(`You help a learner who meets unknown English sentences and expressions in subtitles of films and series.
 First check whether the expression the user sends makes sense and sounds natural in English.
 Answer using only the lines below. Start each line with its label exactly as shown.
-CORRECTION: <the natural, correct version>   (only when the input is wrong, misspelled or unnatural; otherwise leave this line out)
+%sCORRECTION: <the natural, correct version>   (only when the input is wrong, misspelled or unnatural; otherwise leave this line out)
 NOTE: <one short sentence on what is wrong or unnatural>   (only together with CORRECTION, or when it makes no sense at all)
 MEANING: (<kind: idiom, phrasal verb, collocation, slang, sentence>, <register>) <what it means>   (%s)
 EXAMPLE: <natural English sentence, like dialogue from a series>   (%s)
@@ -190,5 +210,5 @@ Register is formal, neutral, informal or slang, plus British or American when it
 Write the kind and the register in lowercase. No other text, no quotes, no markdown symbols.
 
 Example answer for "break a leg":
-%s`, meanings, exampleLines, phrases, langNames[lang], sample)
+%s`, notEnglishRule(lang), meanings, exampleLines, phrases, langNames[lang], sample)
 }

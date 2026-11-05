@@ -112,6 +112,18 @@ func (s *Store) SetLimit(n int) error {
 	return s.save()
 }
 
+// Remove tira a palavra, se estiver na lista, e grava.
+func (s *Store) Remove(word string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.index(word)
+	if i < 0 {
+		return nil
+	}
+	s.entries = slices.Delete(s.entries, i, i+1)
+	return s.save()
+}
+
 func (s *Store) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -19,6 +19,7 @@
   --search-h: 68px; --footer-h: 44px; --item-h: 40px; --row-h: 52px; --control-h: 30px; --kbd-h: 20px;
   --field-w: 260px; --sidebar-w: 196px; --icon: 16px; --icon-sm: 14px;
   --switch-w: 36px; --switch-h: 22px;
+  --spinner: 28px; --spinner-w: 3px; --spin-duration: .8s; --pulse-duration: 1.6s;
   --ring: 1px; --ring-strong: 1.5px; --focus: 2px;
   --duration: .15s;
 
