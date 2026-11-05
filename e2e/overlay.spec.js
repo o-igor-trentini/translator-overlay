@@ -133,7 +133,7 @@ test("ajustes: carrega, edita e salva", async ({ page }) => {
   await page.getByLabel("Provider").selectOption("anthropic");
   await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", "claude-haiku-5-5");
   await page.getByLabel("Model").fill("  claude-haiku-5-5  ");
-  await page.getByLabel("Explanation length").selectOption("long");
+  await page.getByRole("radio", { name: "Long" }).check();
   await page.getByRole("button", { name: "Save" }).click();
 
   expect(await emitted(page, "settings:save")).toEqual([
@@ -168,4 +168,50 @@ test("ajustes: Cmd+Shift+Space é recusado", async ({ page }) => {
 
   await expect(page.getByRole("alert")).toContainText("Siri");
   expect(await emitted(page, "settings:save")).toEqual([]);
+});
+
+test("ajustes: Esc volta para a busca sem esconder o overlay", async ({ page }) => {
+  await openSettings(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#settings")).toBeHidden();
+  await expect(page.getByLabel("Word to look up")).toBeFocused();
+  expect(await emitted(page, "overlay:hide")).toEqual([]);
+});
+
+test("ajustes: Cmd+S salva", async ({ page }) => {
+  await openSettings(page);
+  await page.keyboard.press("Meta+KeyS");
+  expect(await emitted(page, "settings:save")).toHaveLength(1);
+});
+
+test("ajustes: IA desligada desativa as opções de IA", async ({ page }) => {
+  await openSettings(page);
+  await page.getByLabel("AI explanation").uncheck();
+  await expect(page.getByLabel("Provider")).toBeDisabled();
+  await expect(page.getByRole("radio", { name: "Long" })).toBeDisabled();
+});
+
+for (const tt of [
+  { provider: "ollama", baseURL: true, apiKey: false },
+  { provider: "openai-compatible", baseURL: true, apiKey: true },
+  { provider: "openai", baseURL: true, apiKey: true },
+  { provider: "anthropic", baseURL: false, apiKey: true },
+]) {
+  test(`ajustes: campos visíveis para ${tt.provider}`, async ({ page }) => {
+    await openSettings(page);
+    await page.getByLabel("Provider").selectOption(tt.provider);
+    await expect(page.getByLabel("Server URL")).toBeVisible({ visible: tt.baseURL });
+    await expect(page.getByLabel("API key")).toBeVisible({ visible: tt.apiKey });
+  });
+}
+
+test("nada passa da largura da janela", async ({ page }) => {
+  await openSettings(page);
+  for (const provider of ["ollama", "openai-compatible", "openai", "anthropic"]) {
+    await page.getByLabel("Provider").selectOption(provider);
+    const wide = await page.evaluate(() =>
+      [...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.outerHTML.slice(0, 60)),
+    );
+    expect(wide, provider).toEqual([]);
+  }
 });

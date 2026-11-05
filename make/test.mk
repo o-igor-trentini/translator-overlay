@@ -8,4 +8,4 @@ test-go: ## go vet + go test
 
 # npm ci e playwright install só baixam algo na primeira vez.
 test-e2e: ## testes da interface (Playwright)
-	cd e2e && npm ci --silent && npx playwright install chromium && npx playwright test
+	cd e2e && npm ci --silent && npx playwright install webkit && npx playwright test

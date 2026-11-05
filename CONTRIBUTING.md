@@ -12,7 +12,7 @@ make test-go    # go vet + go test
 make test-e2e   # testes da interface (Playwright)
 ```
 
-Os testes em `e2e/` abrem o `frontend/index.html` no Chromium com um `/wails/runtime.js` falso (`e2e/wails-runtime.js`). O teste simula o Go disparando eventos com `window.__wails.fire` e confere o que a UI emitiu em `window.__wails.emitted`. Não precisam do app, do Wails nem do Ollama.
+Os testes em `e2e/` abrem o `frontend/index.html` no WebKit (o mesmo motor do app no macOS), no tamanho da janela, com um `/wails/runtime.js` falso (`e2e/wails-runtime.js`). O teste simula o Go disparando eventos com `window.__wails.fire` e confere o que a UI emitiu em `window.__wails.emitted`. Não precisam do app, do Wails nem do Ollama.
 
 ## Arquitetura
 

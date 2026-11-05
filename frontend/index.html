@@ -5,12 +5,18 @@
 <title>Translator Overlay</title>
 <script type="module" src="/wails/runtime.js"></script>
 <style>
-  :root { color-scheme: light dark; --muted: light-dark(#0008, #fff9); --line: light-dark(#0001, #fff1); --field: light-dark(#0000000d, #ffffff1a); }
+  :root {
+    color-scheme: light dark;
+    --text: light-dark(#1d1d1f, #f5f5f7); --muted: light-dark(#0008, #fff9); --line: light-dark(#0001, #fff1);
+    --field: light-dark(#0000000d, #ffffff1a); --group: light-dark(#fff, #ffffff0d);
+    --accent: light-dark(#007aff, #0a84ff); --error: light-dark(#d70015, #ff6961);
+  }
   html, body { height: 100%; margin: 0; }
-  body { display: flex; flex-direction: column; font: 14px/1.5 -apple-system, sans-serif; background: light-dark(#f5f5f7, #1e1e20); color: light-dark(#1d1d1f, #f5f5f7); }
+  body { display: flex; flex-direction: column; font: 14px/1.5 -apple-system, sans-serif; background: light-dark(#f5f5f7, #1e1e20); color: var(--text); }
   input { font: inherit; color: inherit; border: none; outline: none; border-radius: 10px; background: var(--field); box-sizing: border-box; }
-  #q { margin: 14px 14px 0; font-size: 24px; font-weight: 300; padding: 10px 14px; }
-  main { flex: 1; overflow-y: auto; padding: 4px 18px 12px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #q { margin: 14px 14px 0; font-size: 24px; font-weight: 300; padding: 10px 14px; outline: none; }
+  main { flex: 1; overflow-y: auto; overflow-wrap: break-word; padding: 4px 18px 12px; }
   section:empty { display: none; }
   h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
   .word { font-size: 18px; font-weight: 600; } .phon { color: var(--muted); margin-left: 6px; }
@@ -18,16 +24,48 @@
   ol { margin: 2px 0; padding-left: 22px; } .ex { color: var(--muted); font-style: italic; }
   #explain { white-space: pre-wrap; }
   .note { color: var(--muted); }
-  footer { display: flex; justify-content: space-between; padding: 6px 18px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-  footer button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; padding: 0 4px; }
-  footer button[aria-pressed="true"] { color: light-dark(#1d1d1f, #f5f5f7); font-weight: 600; }
   [hidden] { display: none !important; }
-  #settings { flex: 1; overflow-y: auto; padding: 4px 18px 12px; }
-  #settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
-  #settings input:not([type=checkbox]), #settings select { font: inherit; color: inherit; padding: 4px 8px; width: 240px; border-radius: 6px; background: var(--field); border: none; }
-  #settings .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-  #settings .actions button { font: inherit; padding: 4px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); color: inherit; cursor: pointer; }
-  #settingsErr { color: #d33; white-space: pre-wrap; }
+
+  /* Rodapé: dicas de teclado à esquerda, ações à direita. Muda de conteúdo na tela de ajustes. */
+  footer { display: flex; padding: 7px 12px 8px 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  footer > div, footer .group-inline { display: flex; align-items: center; gap: 14px; }
+  footer > div { flex: 1; justify-content: space-between; }
+  kbd { font: 11px/1 -apple-system, sans-serif; display: inline-block; min-width: 10px; text-align: center; padding: 3px 5px; margin-right: 5px; border-radius: 4px; background: var(--field); box-shadow: inset 0 -1px 0 var(--line); color: var(--text); }
+  footer button { font: inherit; color: var(--text); background: none; border: none; cursor: pointer; padding: 4px 9px; border-radius: 6px; }
+  footer button:hover { background: var(--field); }
+  footer button kbd { margin: 0 0 0 6px; }
+  footer .primary { background: var(--accent); color: #fff; font-weight: 600; padding: 4px 16px; }
+  footer .primary:hover { background: var(--accent); filter: brightness(1.1); }
+  #settingsErr { margin: 0; color: var(--error); white-space: pre-wrap; }
+  footer .primary kbd { background: #fff3; box-shadow: none; color: #fff; }
+
+  /* Controle segmentado: idioma no rodapé e opções de explicação nos ajustes. */
+  .seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--field); }
+  .seg > button, .seg > label { position: relative; padding: 2px 10px; border-radius: 5px; color: var(--muted); cursor: pointer; }
+  .seg > button:hover { background: none; color: var(--text); }
+  .seg > [aria-pressed="true"], .seg > label:has(:checked) { background: light-dark(#fff, #ffffff30); color: var(--text); box-shadow: 0 1px 2px #0002; }
+  .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .seg > label:has(:focus-visible) { outline: 2px solid var(--accent); }
+
+  /* Ajustes no estilo dos Ajustes do Sistema: grupos com uma linha por opção. */
+  #settings { flex: 1; overflow-y: auto; padding: 0 16px 12px; }
+  #settings h2 { text-transform: none; letter-spacing: 0; font-size: 12px; margin: 10px 4px 4px; }
+  #settings fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
+  .group { background: var(--group); border: 1px solid var(--line); border-radius: 10px; }
+  #settings .group > * + *, #settings fieldset > * + * { border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; padding: 3px 12px; }
+  .row > :first-child { min-width: 0; }
+  .row small { display: block; font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+  fieldset:disabled .row { opacity: .4; }
+  .row input:not([type=checkbox], [type=radio]), .row select { font: inherit; color: inherit; width: min(280px, 50%); height: 28px; flex: none; box-sizing: border-box; padding: 0 9px; border-radius: 6px; background: var(--field); border: none; }
+  #sShortcut { text-align: center; cursor: pointer; caret-color: transparent; font-weight: 500; }
+  #sShortcut:focus { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+  #sShortcut:focus::placeholder { color: var(--accent); }
+  .switch { appearance: none; flex: none; position: relative; margin: 0; width: 32px; height: 18px; border-radius: 9px; background: light-dark(#0002, #fff3); cursor: pointer; transition: background .15s; }
+  .switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0004; transition: transform .15s; }
+  .switch:checked { background: var(--accent); }
+  .switch:checked::before { transform: translateX(14px); }
+  @media (prefers-reduced-motion: reduce) { .switch, .switch::before { transition: none; } }
 </style>
 </head>
 <body>
@@ -38,29 +76,46 @@
 </main>
 <form id="settings" hidden>
   <h2>General</h2>
-  <label>Shortcut <input id="sShortcut" readonly placeholder="Press a key combination"></label>
-  <label>Launch at login <input type="checkbox" id="sAutostart"></label>
-  <h2>Features</h2>
-  <label>Dictionary lookup <input type="checkbox" id="sDictionary"></label>
-  <label>AI explanation <input type="checkbox" id="sAI"></label>
-  <label>Explanation length <select id="sLength"><option value="short">Short</option><option value="long">Long</option></select></label>
-  <label>Explanation language <select id="sLang"><option value="pt">Português</option><option value="en">English</option></select></label>
+  <div class="group">
+    <label class="row"><span>Shortcut<small>Click, then press the new keys</small></span><input id="sShortcut" readonly placeholder="Press keys…"></label>
+    <label class="row"><span>Open at login</span><input type="checkbox" role="switch" class="switch" id="sAutostart"></label>
+  </div>
+  <h2>What to show</h2>
+  <div class="group">
+    <label class="row"><span>Dictionary<small>Definitions and examples from dictionaryapi.dev</small></span><input type="checkbox" role="switch" class="switch" id="sDictionary"></label>
+    <label class="row"><span>AI explanation<small>What the word means and how it is used</small></span><input type="checkbox" role="switch" class="switch" id="sAI"></label>
+    <fieldset id="aiOpts">
+      <div class="row"><span id="lenLabel">Explanation length</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lenLabel"><label><input type="radio" name="explainLength" value="short">Short</label><label><input type="radio" name="explainLength" value="long">Long</label></div></div>
+      <div class="row"><span id="langLabel">Explain in</span>
+        <div class="seg" role="radiogroup" aria-labelledby="langLabel"><label><input type="radio" name="explainLang" value="pt">Português</label><label><input type="radio" name="explainLang" value="en">English</label></div></div>
+    </fieldset>
+  </div>
   <h2>AI provider</h2>
-  <label>Provider <select id="sProvider">
-    <option value="ollama">Ollama (local)</option>
-    <option value="openai-compatible">OpenAI-compatible (LM Studio, llama.cpp…)</option>
-    <option value="openai">OpenAI (paid)</option>
-    <option value="anthropic">Anthropic (paid)</option>
-  </select></label>
-  <label>Model <input id="sModel" autocomplete="off" spellcheck="false"></label>
-  <label>Base URL <input id="sBaseURL" autocomplete="off" spellcheck="false"></label>
-  <label>API key <input id="sAPIKey" type="password" autocomplete="off"></label>
-  <p id="settingsErr" role="alert"></p>
-  <div class="actions"><button type="button" id="sCancel">Cancel</button><button type="submit">Save</button></div>
+  <div class="group"><fieldset id="aiGroup">
+    <div class="row"><span><label for="sProvider">Provider</label><small id="providerHint"></small></span><select id="sProvider" aria-describedby="providerHint">
+      <option value="ollama">Ollama (local)</option>
+      <option value="openai-compatible">OpenAI-compatible</option>
+      <option value="openai">OpenAI (paid)</option>
+      <option value="anthropic">Anthropic (paid)</option>
+    </select></div>
+    <label class="row"><span>Model</span><input id="sModel" autocomplete="off" spellcheck="false"></label>
+    <label class="row" id="rowBaseURL"><span>Server URL</span><input id="sBaseURL" autocomplete="off" spellcheck="false"></label>
+    <label class="row" id="rowAPIKey"><span>API key</span><input id="sAPIKey" type="password" autocomplete="off"></label>
+  </fieldset></div>
 </form>
 <footer>
-  <span>Enter to search · Esc to close · <button id="gear" title="Settings (Cmd+,)" aria-label="Settings">⚙︎</button></span>
-  <span id="langBar">Explain in <button data-lang="pt">PT</button><button data-lang="en">EN</button></span>
+  <div id="lookupBar">
+    <div class="group-inline"><span><kbd>↵</kbd>Search</span><span><kbd>esc</kbd>Close</span></div>
+    <div class="group-inline">
+      <span id="langBar">Explain in <span class="seg"><button data-lang="pt">PT</button><button data-lang="en">EN</button></span></span>
+      <button id="gear" title="Settings (⌘,)">Settings<kbd>⌘,</kbd></button>
+    </div>
+  </div>
+  <div id="settingsBar" hidden>
+    <p id="settingsErr" role="alert"></p>
+    <div class="group-inline"><button type="button" id="sCancel">Cancel<kbd>esc</kbd></button><button type="submit" form="settings" class="primary">Save<kbd>⌘S</kbd></button></div>
+  </div>
 </footer>
 <script type="module">
   import * as wails from "/wails/runtime.js";
@@ -131,23 +186,29 @@
 
   // Settings view: same window, so the panel keeps floating over fullscreen apps.
   const form = $("settings"), err = $("settingsErr");
-  const defaults = {
-    ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1" },
-    "openai-compatible": { model: "required", baseURL: "required, e.g. http://localhost:1234/v1" },
-    openai: { model: "required", baseURL: "https://api.openai.com/v1" },
-    anthropic: { model: "claude-haiku-5-5", baseURL: "not used" },
+  const siri = "Cmd+Shift+Space opens Siri on macOS; pick another shortcut.";
+  // baseURL null esconde o campo; key diz se a chave é pedida.
+  const providers = {
+    ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1", key: null, hint: "Free, runs on this Mac" },
+    "openai-compatible": { model: "required", baseURL: "required, e.g. http://localhost:1234/v1", key: "optional", hint: "LM Studio, llama.cpp or another local server" },
+    openai: { model: "required", baseURL: "https://api.openai.com/v1", key: "required", hint: "Billed per use, needs an API key" },
+    anthropic: { model: "claude-haiku-5-5", baseURL: null, key: "required", hint: "Billed per use, needs an API key" },
   };
   function showSettings(on) {
-    form.hidden = !on;
-    q.hidden = document.querySelector("main").hidden = on;
+    form.hidden = $("settingsBar").hidden = !on;
+    q.hidden = document.querySelector("main").hidden = $("lookupBar").hidden = on;
     if (on) { err.textContent = ""; wails.Events.Emit("settings:get"); } else q.focus();
   }
   function providerHints() {
-    const d = defaults[$("sProvider").value];
-    $("sModel").placeholder = d.model;
-    $("sBaseURL").placeholder = d.baseURL;
-    $("sAPIKey").placeholder = $("sProvider").value === "ollama" ? "not needed" : "";
+    const p = providers[$("sProvider").value];
+    $("sModel").placeholder = p.model;
+    $("sBaseURL").placeholder = p.baseURL ?? "";
+    $("sAPIKey").placeholder = p.key ?? "";
+    $("rowBaseURL").hidden = !p.baseURL;
+    $("rowAPIKey").hidden = !p.key;
+    $("providerHint").textContent = p.hint;
   }
+  const aiToggled = () => { $("aiOpts").disabled = $("aiGroup").disabled = !$("sAI").checked; };
   wails.Events.On("settings", ({ data }) => {
     settings = data;
     const c = data.config;
@@ -155,23 +216,26 @@
     $("sAutostart").checked = data.autostart;
     $("sDictionary").checked = c.dictionary;
     $("sAI").checked = c.aiEnabled;
-    $("sLength").value = c.explainLength;
-    $("sLang").value = c.explainLang;
+    form.elements.explainLength.value = c.explainLength;
+    form.elements.explainLang.value = c.explainLang;
     $("sProvider").value = c.ai.provider || "ollama";
     $("sModel").value = c.ai.model ?? "";
     $("sBaseURL").value = c.ai.baseURL ?? "";
     $("sAPIKey").value = c.ai.apiKey ?? "";
     providerHints();
+    aiToggled();
   });
   wails.Events.On("settings:error", ({ data }) => { err.textContent = data; });
   wails.Events.On("settings:saved", ({ data }) => { applyShown(data); showSettings(false); });
   $("sProvider").addEventListener("change", providerHints);
-  $("gear").addEventListener("click", () => showSettings(form.hidden));
+  $("sAI").addEventListener("change", aiToggled);
+  form.addEventListener("input", () => { err.textContent = ""; });
+  $("gear").addEventListener("click", () => showSettings(true));
   $("sCancel").addEventListener("click", () => showSettings(false));
   form.addEventListener("submit", e => {
     e.preventDefault();
     err.textContent = "";
-    if ($("sShortcut").value === "Cmd+Shift+Space") return err.textContent = "Cmd+Shift+Space opens Siri on macOS; pick another shortcut.";
+    if ($("sShortcut").value === "Cmd+Shift+Space") return err.textContent = siri;
     wails.Events.Emit("settings:save", {
       autostart: $("sAutostart").checked,
       config: {
@@ -179,8 +243,8 @@
         shortcut: $("sShortcut").value,
         dictionary: $("sDictionary").checked,
         aiEnabled: $("sAI").checked,
-        explainLength: $("sLength").value,
-        explainLang: $("sLang").value,
+        explainLength: form.elements.explainLength.value,
+        explainLang: form.elements.explainLang.value,
         ai: { provider: $("sProvider").value, model: $("sModel").value.trim(), baseURL: $("sBaseURL").value.trim(), apiKey: $("sAPIKey").value.trim() },
       },
     });
@@ -197,13 +261,18 @@
     e.preventDefault();
     const key = keyName(e.code);
     const mods = [e.ctrlKey && "Ctrl", e.altKey && "Option", e.metaKey && "Cmd", e.shiftKey && "Shift"].filter(Boolean);
-    if (key && mods.length) $("sShortcut").value = [...mods, key].join("+");
+    // Enquanto grava, o campo engole tudo: Cmd+S ou Cmd+, aqui viram atalho, não ação.
+    e.stopPropagation();
+    if (!key || !mods.length) return;
+    $("sShortcut").value = [...mods, key].join("+");
+    err.textContent = $("sShortcut").value === "Cmd+Shift+Space" ? siri : "";
   });
 
   q.addEventListener("keydown", e => { if (e.key === "Enter" && q.value.trim()) lookup(q.value.trim()); });
   addEventListener("keydown", e => {
-    if (e.key === "Escape") wails.Events.Emit("overlay:hide");
+    if (e.key === "Escape") form.hidden ? wails.Events.Emit("overlay:hide") : showSettings(false);
     if (e.metaKey && e.key === ",") { e.preventDefault(); showSettings(form.hidden); }
+    if (e.metaKey && e.key === "s" && !form.hidden) { e.preventDefault(); form.requestSubmit(); }
   });
 </script>
 </body>

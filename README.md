@@ -55,7 +55,7 @@ A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem cha
 | Buscar | `Enter` |
 | Fechar | `Esc` (ou clicar fora) |
 | Idioma da explicação | botões **PT** / **EN** no rodapé |
-| Ajustes | `Cmd+,` ou o botão ⚙︎ no rodapé |
+| Ajustes | `Cmd+,` ou o botão **Settings** no rodapé. Lá dentro, `Cmd+S` salva e `Esc` volta para a busca |
 
 O overlay aparece por cima do app em tela cheia (navegador, IINA, QuickTime etc.) sem trocar de área de trabalho, e o foco volta para o vídeo quando ele fecha.
 
@@ -74,7 +74,7 @@ A primeira busca depois de um tempo parado pode levar alguns segundos, porque o 
 
 ## Configuração
 
-Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou ⚙︎), e as mudanças valem na hora, sem reiniciar o app:
+Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou **Settings**), e as mudanças valem na hora, sem reiniciar o app:
 
 | Ajuste | Padrão |
 |---|---|
@@ -84,7 +84,7 @@ Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou ⚙︎), e as muda
 | Explicação por IA | ligada |
 | Tamanho da explicação | longa (a curta traz só o significado principal e um exemplo) |
 | Idioma da explicação | português |
-| Fornecedor de IA, modelo, base URL e chave | Ollama local com `gemma3:4b` |
+| Fornecedor de IA, modelo, URL do servidor e chave (só aparecem os campos que o fornecedor usa) | Ollama local com `gemma3:4b` |
 
 Pelo menos uma das duas funções (dicionário ou IA) precisa ficar ligada. Uma configuração de IA inválida não impede o app de abrir: a seção Contexto mostra o erro até você corrigir nos ajustes.
 

@@ -225,8 +225,8 @@ func Run(d Deps) error {
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:           "Translator Overlay",
-		Width:           680,
-		Height:          480,
+		Width:           760,
+		Height:          580,
 		Frameless:       true,
 		Hidden:          true,
 		DisableResize:   true,
