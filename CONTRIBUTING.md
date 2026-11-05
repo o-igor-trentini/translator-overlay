@@ -26,8 +26,10 @@ internal/adapters/dictionaryapi/   Dictionary → dictionaryapi.dev
 internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
 internal/adapters/anthropic/       LLM → Claude
 internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS)
+internal/adapters/httpstatus/      status HTTP → tipo de erro do lookup, usado pelos adapters
 internal/config/                   leitura e gravação do config.json
 internal/history/                  histórico e cache das buscas (history.json)
+internal/jsonfile/                 leitura e gravação dos arquivos JSON (config e histórico)
 internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
 frontend/index.html                interface (HTML/JS puro, sem build)
 Makefile, make/                    alvos de desenvolvimento, um arquivo por área

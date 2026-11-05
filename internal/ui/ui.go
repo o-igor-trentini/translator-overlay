@@ -138,8 +138,8 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	}
 	// Not under o.mu: Register runs on the main thread, where toggle takes o.mu.
 	if c.Shortcut != old.Shortcut {
-		if err := o.app.GlobalShortcut.Register(c.Shortcut, o.toggle); err != nil {
-			return fmt.Errorf("shortcut %q: %w", c.Shortcut, err)
+		if err := o.registerShortcut(c.Shortcut); err != nil {
+			return err
 		}
 		if err := o.app.GlobalShortcut.Unregister(old.Shortcut); err != nil {
 			log.Warn("unregister old shortcut failed", "shortcut", old.Shortcut, "err", err)
@@ -253,6 +253,13 @@ func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Serv
 	o.app.Event.Emit("explain:end", end)
 }
 
+func (o *overlay) registerShortcut(shortcut string) error {
+	if err := o.app.GlobalShortcut.Register(shortcut, o.toggle); err != nil {
+		return fmt.Errorf("shortcut %q: %w", shortcut, err)
+	}
+	return nil
+}
+
 func (o *overlay) setLang(lang string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -325,14 +332,14 @@ func Run(d Deps) error {
 		win.Focus()
 		app.Event.Emit("overlay:shown", o.shown())
 	}
-	if err := app.GlobalShortcut.Register(shortcut, o.toggle); err != nil {
+	if err := o.registerShortcut(shortcut); err != nil {
 		if shortcut == d.DefaultShortcut {
-			return fmt.Errorf("shortcut %q: %w", shortcut, err)
+			return err
 		}
 		d.Log.Warn("shortcut rejected, using default", "shortcut", shortcut, "default", d.DefaultShortcut, "err", err)
 		shortcut = d.DefaultShortcut
-		if err := app.GlobalShortcut.Register(shortcut, o.toggle); err != nil {
-			return fmt.Errorf("shortcut %q: %w", shortcut, err)
+		if err := o.registerShortcut(shortcut); err != nil {
+			return err
 		}
 		o.cfg.Shortcut = shortcut // settings show what actually works
 	}
