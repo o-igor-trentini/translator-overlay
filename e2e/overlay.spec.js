@@ -160,20 +160,6 @@ test("seções desligadas não aparecem", async ({ page }) => {
   await search(page, "word");
   await expect(page.locator("#dict")).toBeEmpty();
   await expect(page.locator("#explainBox")).toBeEmpty();
-  await expect(page.locator("#langBar")).toBeHidden();
-});
-
-test("trocar o idioma salva e refaz a busca", async ({ page }) => {
-  await show(page);
-  await search(page, "word");
-  await page.getByRole("button", { name: "EN" }).click();
-
-  expect(await emitted(page, "config:lang")).toEqual(["en"]);
-  expect(await emitted(page, "lookup")).toEqual([
-    { id: 1, word: "word", lang: "pt" },
-    { id: 2, word: "word", lang: "en" },
-  ]);
-  await expect(page.getByRole("button", { name: "EN" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Esc pede para esconder o overlay", async ({ page }) => {

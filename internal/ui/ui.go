@@ -59,7 +59,6 @@ type Shown struct {
 
 func init() {
 	application.RegisterEvent[LookupRequest]("lookup")
-	application.RegisterEvent[string]("config:lang")
 	application.RegisterEvent[Settings]("settings:save")
 }
 
@@ -260,15 +259,6 @@ func (o *overlay) registerShortcut(shortcut string) error {
 	return nil
 }
 
-func (o *overlay) setLang(lang string) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.cfg.ExplainLang = lookup.NormalizeLang(lang)
-	if err := o.cfg.Save(); err != nil {
-		o.log.Error("save config failed", "err", err)
-	}
-}
-
 // Deps is everything the overlay needs; the bootstrap package builds it.
 type Deps struct {
 	Log      *slog.Logger
@@ -346,7 +336,6 @@ func Run(d Deps) error {
 
 	app.Event.On("overlay:hide", func(*application.CustomEvent) { hide() })
 	app.Event.On("lookup", func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
-	app.Event.On("config:lang", func(e *application.CustomEvent) { o.setLang(e.Data.(string)) })
 	app.Event.On("settings:get", func(*application.CustomEvent) { app.Event.Emit("settings", o.settings()) })
 	app.Event.On("history:clear", func(*application.CustomEvent) {
 		log := d.Log.With("trace_id", newTraceID(), "op", "clear_history")

@@ -54,7 +54,6 @@ A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem cha
 | Abrir / fechar o overlay | `Option+Space` |
 | Buscar | `Enter` |
 | Fechar | `Esc` (ou clicar fora) |
-| Idioma da explicação | botões **PT** / **EN** no rodapé |
 | Ajustes | `Cmd+,` ou o botão **Settings** no rodapé. Lá dentro, `Cmd+S` salva e `Esc` volta para a busca |
 
 O overlay aparece por cima do app em tela cheia (navegador, IINA, QuickTime etc.) sem trocar de área de trabalho, e o foco volta para o vídeo quando ele fecha.
@@ -72,7 +71,7 @@ Limitações:
 
 ### Histórico
 
-Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa delas ou use `↓`/`↑` e `Enter`. Uma palavra que já está no histórico responde na hora, sem consultar o dicionário nem a IA. A explicação é guardada por idioma e tamanho: trocar PT/EN gera e guarda outra. O botão **Regenerate** pede uma explicação nova e substitui a salva.
+Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa delas ou use `↓`/`↑` e `Enter`. Uma palavra que já está no histórico responde na hora, sem consultar o dicionário nem a IA. A explicação é guardada por idioma e tamanho: trocar o idioma nos ajustes gera e guarda outra. O botão **Regenerate** pede uma explicação nova e substitui a salva.
 
 O histórico fica em `~/Library/Application Support/translator-overlay/history.json`. Para apagá-lo, use **Clear history** nos ajustes.
 
