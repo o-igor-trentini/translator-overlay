@@ -13,6 +13,7 @@ import (
 // Launch at login isn't here: the OS registration is the source of truth.
 type Config struct {
 	UILang        lookup.Lang   `json:"uiLang"` // idioma da interface
+	Theme         Theme         `json:"theme"`
 	ExplainLang   lookup.Lang   `json:"explainLang"`
 	ExplainLength lookup.Length `json:"explainLength"`
 	Shortcut      string        `json:"shortcut,omitempty"`
@@ -29,6 +30,15 @@ type Config struct {
 const (
 	MinHistorySize = 1
 	MaxHistorySize = 50
+)
+
+// Theme é a aparência da interface; ThemeSystem segue o macOS.
+type Theme string
+
+const (
+	ThemeSystem Theme = "system"
+	ThemeLight  Theme = "light"
+	ThemeDark   Theme = "dark"
 )
 
 // Provider escolhe o adapter de IA; NewLLM, em internal/bootstrap, monta cada um.
@@ -68,7 +78,7 @@ func Path() (string, error) {
 // Default is the config before the user changes anything.
 func Default() Config {
 	return Config{
-		UILang: lookup.LangEN, ExplainLang: lookup.LangPT, ExplainLength: lookup.LengthLong,
+		UILang: lookup.LangEN, Theme: ThemeSystem, ExplainLang: lookup.LangPT, ExplainLength: lookup.LengthLong,
 		Dictionary: true, AIEnabled: true, AI: AI{Provider: ProviderOllama}, HistorySize: 10,
 	}
 }

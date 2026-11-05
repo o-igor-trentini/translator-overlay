@@ -1,15 +1,34 @@
 /* Busca e resultados. */
-#q { margin: var(--gutter) var(--gutter) 0; padding: var(--space-sm) var(--space-md); font-size: var(--text-xl); font-weight: 300; outline: none; }
-main { flex: 1; overflow-y: auto; overflow-wrap: break-word; padding: var(--space-xs) var(--gutter) var(--space-md); }
-section:empty { display: none; }
-#head { padding-top: var(--space-md); }
-#head:empty { display: none; }
-.word { font-size: var(--text-lg); font-weight: 600; }
-.phon { margin-left: var(--space-sm); color: var(--muted); }
-.ex { font-style: italic; color: var(--muted); }
-.raw { white-space: pre-wrap; }
+#search { --mask: var(--icon-search); display: flex; align-items: center; gap: var(--space-md); flex: none; height: var(--search-h); padding: 0 var(--gutter); border-bottom: 1px solid var(--line); color: var(--muted); }
+#search::before { width: calc(var(--icon) + var(--space-xs)); height: calc(var(--icon) + var(--space-xs)); }
+#q { flex: 1; min-width: 0; padding: 0; font-size: var(--text-2xl); color: var(--text); background: none; caret-color: var(--accent); }
+#q::placeholder { color: var(--muted); }
+#q:focus-visible { outline: none; } /* o cursor já mostra o foco; o campo ocupa a barra inteira */
+
+main { flex: 1; display: flex; flex-direction: column; gap: var(--space-lg); overflow-y: auto; overflow-wrap: break-word; padding: var(--space-xl) var(--gutter); background: var(--bg-content); }
+main > :empty, section:empty { display: none; }
+
+#head { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--space-md); padding: 0 var(--space-xs); }
+.word { font: 500 var(--text-display)/1.1 var(--font-display); color: var(--text-strong); }
+.phon { font-size: var(--text-lg); color: var(--muted); }
+.ex { font: italic var(--text-lg)/var(--leading) var(--font-display); color: var(--muted); }
+.raw { margin: 0; white-space: pre-wrap; }
+
+/* Dicionário e IA: um card cada, com título em caixa alta. */
+#dict, #explainBox { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-lg) var(--space-xl); color: var(--text-body); }
+#dict { --mask: var(--icon-book); }
+#explainBox { --mask: var(--icon-sparkle); box-shadow: inset 0 0 0 var(--ring) var(--accent-ring), var(--shadow-card); }
+#explainBox > .caps { color: var(--accent); }
+#explain { display: flex; flex-direction: column; gap: var(--space-sm); }
+#explain h2 { margin: var(--space-xs) 0 0; font-size: var(--text-sm); font-weight: 600; color: var(--text); }
+#dict li > .ex { margin-top: var(--space-2xs); }
 
 /* Histórico: aparece com o campo vazio, um botão por palavra. */
-#recent .list > li + li { margin-top: 0; }
-#recent button { display: block; width: 100%; padding: var(--space-xs) var(--space-sm); border: none; border-radius: var(--radius-md); font: inherit; text-align: left; color: inherit; background: none; cursor: pointer; }
-#recent button:hover, #recent button:focus-visible { background: var(--field); }
+#recent { display: flex; flex-direction: column; gap: var(--space-sm); margin: calc(-1 * var(--space-sm)) calc(-1 * var(--space-md)); }
+#recent:empty { display: none; }
+#recent .caps { padding: 0 var(--space-md); }
+#recent .list { gap: var(--space-2xs); }
+#recent button { --mask: var(--icon-clock); display: flex; align-items: center; gap: var(--space-md); width: 100%; height: var(--item-h); padding: 0 var(--space-md); border: none; border-radius: var(--radius-md); font-size: var(--text-lg); text-align: left; color: var(--text); background: none; cursor: pointer; }
+#recent button::before { color: var(--muted); }
+#recent button:hover { background: var(--hover); }
+#recent button:focus-visible { outline: none; background: var(--accent-soft); box-shadow: inset 0 0 0 var(--ring) var(--accent-ring); }

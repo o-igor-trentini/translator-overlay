@@ -424,6 +424,7 @@ func TestSaveSettingsApplies(t *testing.T) {
 	s.Autostart = true
 	s.Config.Shortcut = "Ctrl+T"
 	s.Config.UILang = "xx"
+	s.Config.Theme = "xx"
 	s.Config.ExplainLang = "xx"
 	s.Config.LogLevel = slog.LevelDebug
 	s.Config.HistorySize = 20
@@ -434,6 +435,7 @@ func TestSaveSettingsApplies(t *testing.T) {
 	shown := rec.named(evSettingsSaved)
 	require.Len(t, shown, 1)
 	assert.Equal(t, lookup.LangEN, shown[0].(Shown).UILang, "idioma da interface desconhecido vira en")
+	assert.Equal(t, config.ThemeSystem, shown[0].(Shown).Theme, "tema desconhecido vira system")
 	assert.Equal(t, lookup.LangPT, shown[0].(Shown).Lang, "idioma da explicação desconhecido vira pt")
 	assert.Equal(t, map[string]bool{"Ctrl+T": true}, sc.registered, "troca o atalho")
 	assert.True(t, o.autostart.(*fakeAutostart).on)
@@ -498,5 +500,5 @@ func TestSettingsAndShown(t *testing.T) {
 	require.NoError(t, o.history.Update("bloke", nil))
 
 	assert.Equal(t, Settings{Config: cfg, Autostart: true, Defaults: config.ProviderDefaults}, o.settings())
-	assert.Equal(t, Shown{Lang: cfg.ExplainLang, UILang: cfg.UILang, Dictionary: true, AI: true, History: []string{"bloke"}}, o.shown())
+	assert.Equal(t, Shown{Lang: cfg.ExplainLang, UILang: cfg.UILang, Theme: config.ThemeSystem, Dictionary: true, AI: true, History: []string{"bloke"}}, o.shown())
 }

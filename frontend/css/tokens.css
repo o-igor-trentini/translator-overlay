@@ -1,22 +1,63 @@
-/* Tokens: todo espaço, raio, fonte e cor sai daqui. Escala de espaço em base 4. */
+/* Tokens: todo espaço, raio, fonte e cor sai daqui. Escala de espaço em base 4.
+   Cada cor tem o par claro/escuro em light-dark(); o tema escolhido nos ajustes
+   troca o color-scheme do <html> (applyTheme, em lookup.js). */
 :root {
   color-scheme: light dark;
 
   --space-2xs: 2px; --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 24px;
-  --gutter: var(--space-lg);
+  --gutter: var(--space-xl);
 
-  --radius-sm: 4px; --radius-md: 6px; --radius-lg: 10px; --radius-pill: 999px;
+  --radius-sm: 5px; --radius-md: 8px; --radius-lg: 12px; --radius-pill: 999px;
 
-  --font: -apple-system, sans-serif;
-  --text-xs: 11px; --text-sm: 12px; --text-md: 14px; --text-lg: 18px; --text-xl: 24px;
-  --leading: 1.5; --leading-tight: 1.3;
+  --font: -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: ui-serif, "New York", Georgia, serif; /* palavra buscada e exemplos */
+  --text-xs: 11px; --text-sm: 12px; --text-md: 13px; --text-base: 14px; --text-lg: 15px;
+  --text-xl: 18px; --text-2xl: 22px; --text-display: 36px;
+  --leading: 1.55; --leading-tight: 1.3;
+  --tracking-caps: .08em;
 
-  --control-h: 28px; --row-h: 36px; --switch-w: 32px; --switch-h: 18px;
-  --shadow-sm: 0 1px 2px #0002; --duration: .15s;
+  --search-h: 68px; --footer-h: 44px; --item-h: 40px; --row-h: 52px; --control-h: 30px; --kbd-h: 20px;
+  --field-w: 260px; --sidebar-w: 196px; --icon: 16px; --icon-sm: 14px;
+  --switch-w: 36px; --switch-h: 22px;
+  --ring: 1px; --ring-strong: 1.5px; --focus: 2px;
+  --duration: .15s;
 
-  --bg: light-dark(#f5f5f7, #1e1e20); --group: light-dark(#fff, #ffffff0d); --raised: light-dark(#fff, #ffffff30);
-  --text: light-dark(#1d1d1f, #f5f5f7); --muted: light-dark(#0008, #fff9); --line: light-dark(#0001, #fff1);
-  --field: light-dark(#0000000d, #ffffff1a); --track: light-dark(#0002, #fff3);
-  --accent: light-dark(#007aff, #0a84ff); --on-accent: #fff; --error: light-dark(#d70015, #ff6961);
-  --error-bg: light-dark(#d700150f, #ff69611f);
+  --bg: light-dark(#fbfbfc, #16161a);          /* barra de busca, rodapé, barra lateral */
+  --bg-content: light-dark(#f4f4f7, #16161a);  /* área dos resultados e dos ajustes */
+  --surface: light-dark(#fff, #1d1d23);         /* cards e grupos */
+  --surface-ring: light-dark(#00000012, #ffffff0f);
+  --shadow-card: 0 1px 2px light-dark(#0000000a, #0000);
+  --shadow-sm: 0 1px 2px light-dark(#0000001f, #0000004d);
+  --line: light-dark(#00000014, #ffffff12);
+
+  --text: light-dark(#1a1a1f, #ededf2);
+  --text-strong: light-dark(#0e0e11, #f5f5f8);
+  --text-body: light-dark(#2a2a32, #e2e2ea);
+  --muted: light-dark(#6b6b78, #9a9aa8);
+
+  --field: light-dark(#0000000d, #ffffff0f);
+  --field-hover: light-dark(#00000014, #ffffff1a);
+  --raised: light-dark(#fff, #ffffff1a);
+  --track: light-dark(#00000026, #ffffff26);
+  --hover: light-dark(#00000009, #ffffff0a);
+
+  --accent: light-dark(#4f5bd5, #8b93ff);
+  --accent-soft: light-dark(#4f5bd51a, #8b93ff24);
+  --accent-ring: light-dark(#4f5bd540, #8b93ff40);
+  --on-accent: light-dark(#fff, #0e0e11);
+  --on-accent-soft: light-dark(#ffffff2e, #0000001f);
+  --knob: #fff;
+
+  --error: light-dark(#c62828, #ff8a80); --error-bg: light-dark(#c628280f, #ff8a801f);
+  --free: light-dark(#0b6e5e, #7fddc4); --free-bg: light-dark(#0f8a7a1a, #5ec8b824);
+  --paid: light-dark(#8f4a10, #f5be8a); --paid-bg: light-dark(#b45f1a1a, #f0a35e24);
+
+  /* Ícones como máscara: a cor vem do background-color de quem usa. */
+  --icon-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  --icon-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+  --icon-book: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5'/%3E%3Cpath d='M20 19v3H6.5'/%3E%3C/svg%3E");
+  --icon-sparkle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z'/%3E%3Cpath d='M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z'/%3E%3C/svg%3E");
+  --icon-sliders: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'/%3E%3C/svg%3E");
+  --icon-layout: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 9h18'/%3E%3C/svg%3E");
+  --icon-refresh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-3-6.7L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3C/svg%3E");
 }

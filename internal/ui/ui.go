@@ -65,11 +65,12 @@ type Settings struct {
 
 // Shown tells the search view which sections are on.
 type Shown struct {
-	Lang       lookup.Lang `json:"lang"`
-	UILang     lookup.Lang `json:"uiLang"`
-	Dictionary bool        `json:"dictionary"`
-	AI         bool        `json:"ai"`
-	History    []string    `json:"history"` // mais recente primeiro
+	Lang       lookup.Lang  `json:"lang"`
+	UILang     lookup.Lang  `json:"uiLang"`
+	Theme      config.Theme `json:"theme"`
+	Dictionary bool         `json:"dictionary"`
+	AI         bool         `json:"ai"`
+	History    []string     `json:"history"` // mais recente primeiro
 }
 
 func init() {
@@ -117,7 +118,7 @@ type overlay struct {
 func (o *overlay) shown() Shown {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
+	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Theme: o.cfg.Theme, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
 }
 
 // newTraceID identifica uma operação (um lookup, uma gravação de ajustes) em
@@ -155,6 +156,9 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	c.ExplainLang = lookup.NormalizeLang(c.ExplainLang)
 	if c.UILang != lookup.LangPT {
 		c.UILang = lookup.LangEN
+	}
+	if c.Theme != config.ThemeLight && c.Theme != config.ThemeDark {
+		c.Theme = config.ThemeSystem
 	}
 
 	o.mu.Lock()
