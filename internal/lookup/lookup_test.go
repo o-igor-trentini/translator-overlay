@@ -81,6 +81,8 @@ func TestSystemPromptTemplate(t *testing.T) {
 			}
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "PHRASE:"))
 			assert.Contains(t, p, "Brazilian Portuguese")
+			assert.Contains(t, p, "(substantivo, informal, britânico)", "resposta modelo no idioma pedido")
+			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "um cara gente boa"), "linhas extras só na longa")
 		})
 	}
 }

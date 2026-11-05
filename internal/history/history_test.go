@@ -43,16 +43,16 @@ func TestUpdateKeepsCachedData(t *testing.T) {
 	require.NoError(t, err)
 	dict := []lookup.Entry{{Word: "run"}}
 	require.NoError(t, s.Update("run", func(e *Entry) { e.Dict = dict }))
-	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("pt", "long")] = "correr" }))
+	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("1", "pt", "long")] = "correr" }))
 
 	before, _ := s.Get("RUN")
-	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("en", "short")] = "to move fast" }))
+	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("1", "en", "short")] = "to move fast" }))
 
 	got, ok := s.Get("Run")
 	require.True(t, ok)
 	assert.Equal(t, dict, got.Dict)
-	assert.Equal(t, map[string]string{"pt/long": "correr", "en/short": "to move fast"}, got.Explain)
-	assert.Equal(t, map[string]string{"pt/long": "correr"}, before.Explain, "cópia de Get não muda depois")
+	assert.Equal(t, map[string]string{"1/pt/long": "correr", "1/en/short": "to move fast"}, got.Explain)
+	assert.Equal(t, map[string]string{"1/pt/long": "correr"}, before.Explain, "cópia de Get não muda depois")
 }
 
 func TestLoad(t *testing.T) {

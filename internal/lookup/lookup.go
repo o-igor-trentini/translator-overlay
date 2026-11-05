@@ -76,6 +76,24 @@ func (s Service) Explain(ctx context.Context, log *slog.Logger, word, lang, leng
 
 var langNames = map[string]string{"pt": "Brazilian Portuguese", "en": "English"}
 
+// PromptVersion muda junto com o prompt, para o histórico não servir
+// explicações geradas pelo prompt antigo.
+const PromptVersion = "2"
+
+// Resposta modelo no idioma pedido: sem ela, modelos pequenos (gemma3:4b)
+// respondem em inglês e variam maiúsculas e aspas. As linhas extras só entram
+// na explicação longa.
+var examples = map[string]struct{ short, long string }{
+	"pt": {
+		short: "MEANING: (substantivo, informal, britânico) cara, sujeito\nEXAMPLE: That bloke over there owes me twenty quid.",
+		long:  "\nEXAMPLE: He's a decent bloke, you'll like him.\nPHRASE: a good bloke — um cara gente boa",
+	},
+	"en": {
+		short: "MEANING: (noun, informal, british) a man, a guy\nEXAMPLE: That bloke over there owes me twenty quid.",
+		long:  "\nEXAMPLE: He's a decent bloke, you'll like him.\nPHRASE: a good bloke — a nice, decent man",
+	},
+}
+
 // NormalizeLang returns lang if supported, else the default "pt".
 func NormalizeLang(lang string) string {
 	if _, ok := langNames[lang]; ok {
@@ -87,10 +105,12 @@ func NormalizeLang(lang string) string {
 // systemPrompt pede um template de linhas rotuladas. O frontend monta as seções
 // a partir desses rótulos, então mudar um deles exige mudar o index.html junto.
 func systemPrompt(lang string, short bool) string {
-	meanings, examples, phrases := "1 line, the most common meaning", "1 line", ""
+	meanings, exampleLines, phrases := "1 line, the most common meaning", "1 line", ""
+	sample := examples[lang].short
 	if !short {
-		meanings, examples = "1 line per common meaning, most frequent first, at most 4", "2 or 3 lines"
+		meanings, exampleLines = "1 line per common meaning, most frequent first, at most 4", "2 or 3 lines"
 		phrases = "PHRASE: <common expression or collocation with the word> — <its meaning>   (up to 3 lines; leave them out if there are none)\n"
+		sample += examples[lang].long
 	}
 	return fmt.Sprintf(`You help a learner who meets unknown English words in subtitles of films and series.
 Answer about the word or expression the user sends, using only the lines below. Start each line with its label exactly as shown.
@@ -99,5 +119,8 @@ MEANING: (<part of speech>, <register>) <short meaning>   (%s)
 EXAMPLE: <natural English sentence, like dialogue from a series>   (%s)
 %sWrite the part of speech, the register and every meaning in %s; only example sentences and expressions stay in English.
 Register is formal, neutral, informal or slang, plus British or American when it matters.
-No other text, no markdown symbols.`, meanings, examples, phrases, langNames[lang])
+Write the part of speech and the register in lowercase. No other text, no quotes, no markdown symbols.
+
+Example answer for the word "bloke":
+%s`, meanings, exampleLines, phrases, langNames[lang], sample)
 }

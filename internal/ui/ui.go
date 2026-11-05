@@ -188,7 +188,7 @@ func (o *overlay) lookup(req LookupRequest) {
 
 	log := o.log.With("trace_id", newTraceID(), "req_id", req.ID, "word", word)
 	cached, _ := o.history.Get(word)
-	key := history.ExplainKey(lookup.NormalizeLang(req.Lang), cfg.ExplainLength)
+	key := history.ExplainKey(lookup.PromptVersion, lookup.NormalizeLang(req.Lang), cfg.ExplainLength)
 	// Toda busca entra no topo da lista, mesmo antes (ou sem) resultado para guardar.
 	o.saveHistory(log, word, nil)
 	if cfg.Dictionary {
