@@ -11,6 +11,7 @@ import (
 
 	"translator-overlay/internal/adapters/anthropic"
 	"translator-overlay/internal/adapters/dictionaryapi"
+	"translator-overlay/internal/adapters/mediakey"
 	"translator-overlay/internal/adapters/openaicompat"
 	"translator-overlay/internal/config"
 	"translator-overlay/internal/lookup"
@@ -59,7 +60,7 @@ func main() {
 	shortcut := cmp.Or(os.Getenv("OVERLAY_SHORTCUT"), cfg.Shortcut, "Option+Space")
 
 	svc := lookup.Service{Dict: dictionaryapi.New(), LLM: llm}
-	if err := ui.Run(assets, svc, cfg, shortcut); err != nil {
+	if err := ui.Run(assets, svc, mediakey.New(), cfg, shortcut); err != nil {
 		log.Fatal(err)
 	}
 }

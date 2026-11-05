@@ -56,6 +56,17 @@ A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem cha
 
 O overlay aparece por cima do app em tela cheia (navegador, IINA, QuickTime etc.) sem trocar de área de trabalho, e o foco volta para o vídeo quando ele fecha.
 
+### Pausa automática
+
+Se algo estiver tocando quando o overlay abre, o vídeo é pausado, e ele volta a tocar quando o overlay fecha. Um vídeo que você já tinha pausado continua pausado. Funciona com navegadores e players nativos, porque o app usa a tecla de mídia play/pause do sistema.
+
+Na primeira execução, o macOS pede a permissão de **Acessibilidade** (Ajustes do Sistema → Privacidade e Segurança → Acessibilidade). Ao rodar pelo terminal, a permissão vai para o app do terminal. Depois de conceder, reinicie o overlay.
+
+Limitações:
+- Para saber se algo está tocando, o app verifica se algum programa está emitindo áudio. O Chrome mantém o áudio aberto por ~8 s depois de uma pausa, então, se você pausar à mão e abrir o overlay logo em seguida, o vídeo volta a tocar.
+- Vídeos sem som não são pausados.
+- A tecla de mídia vai para o último app que tocou mídia. Se for uma música de fundo (Spotify, Music), é ela que pausa.
+
 A primeira busca depois de um tempo parado pode levar alguns segundos, porque o Ollama precisa carregar o modelo na memória.
 
 ## Configuração

@@ -43,6 +43,12 @@ func init() {
 	application.RegisterEvent[string]("config:lang")
 }
 
+// Player is the port for pausing media while the overlay is open.
+type Player interface {
+	PauseIfPlaying()
+	Resume() // only resumes what PauseIfPlaying paused
+}
+
 type overlay struct {
 	app *application.App
 	svc lookup.Service
@@ -95,7 +101,7 @@ func (o *overlay) setLang(lang string) {
 }
 
 // Run shows nothing until shortcut is pressed, then toggles the overlay.
-func Run(assets fs.FS, svc lookup.Service, cfg config.Config, shortcut string) error {
+func Run(assets fs.FS, svc lookup.Service, player Player, cfg config.Config, shortcut string) error {
 	app := application.New(application.Options{
 		Name: "Translator Overlay",
 		Mac: application.MacOptions{
@@ -125,11 +131,17 @@ func Run(assets fs.FS, svc lookup.Service, cfg config.Config, shortcut string) e
 		},
 	})
 
+	// Every way of closing (shortcut, Esc, clicking away) goes through hide.
+	hide := func() {
+		win.Hide()
+		player.Resume()
+	}
 	toggle := func() {
 		if win.IsVisible() {
-			win.Hide()
+			hide()
 			return
 		}
+		player.PauseIfPlaying()
 		win.Show()
 		win.Focus()
 		o.mu.Lock()
@@ -141,17 +153,17 @@ func Run(assets fs.FS, svc lookup.Service, cfg config.Config, shortcut string) e
 		return err
 	}
 
-	app.Event.On("overlay:hide", func(*application.CustomEvent) { win.Hide() })
+	app.Event.On("overlay:hide", func(*application.CustomEvent) { hide() })
 	app.Event.On("lookup", func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
 	app.Event.On("config:lang", func(e *application.CustomEvent) { o.setLang(e.Data.(string)) })
 
 	// NSPanel closes itself on Esc (cancelOperation:); a closed window is destroyed
 	// and can't be shown again, so turn every close into a hide.
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		win.Hide()
+		hide()
 		e.Cancel()
 	})
-	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { win.Hide() })
+	win.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { hide() })
 
 	log.Printf("listening on %s", shortcut)
 	return app.Run()
