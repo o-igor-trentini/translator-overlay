@@ -90,7 +90,7 @@ test("respostas de buscas antigas são ignoradas", async ({ page }) => {
 });
 
 for (const tt of [
-  { name: "erro do dicionário", result: { error: "timeout" }, want: "Dictionary unavailable: timeout" },
+  { name: "erro do dicionário", result: { error: "The dictionary is offline right now." }, want: "DictionaryThe dictionary is offline right now.Try again" },
   { name: "palavra não encontrada", result: { entries: [] }, want: "Not found in the dictionary." },
 ]) {
   test(`dicionário: ${tt.name}`, async ({ page }) => {
@@ -101,11 +101,20 @@ for (const tt of [
   });
 }
 
-test("falha da explicação aparece abaixo do texto", async ({ page }) => {
+test("falha da explicação mostra aviso amigável e tenta de novo", async ({ page }) => {
   await show(page);
   await search(page, "word");
-  await fire(page, "explain:end", { id: 1, error: "model not found" });
-  await expect(page.locator("#explain")).toContainText("Explanation failed: model not found");
+  await fire(page, "explain:end", { id: 1, error: "Couldn't reach the AI." });
+  await expect(page.locator("#explain .alert")).toContainText("Couldn't reach the AI.");
+  await expect(page.locator("#explain")).not.toContainText("Explaining…");
+
+  await page.locator("#explain .alert").getByRole("button", { name: "Try again" }).click();
+  expect(await emitted(page, "lookup")).toEqual([
+    { id: 1, word: "word", lang: "pt" },
+    { id: 2, word: "word", lang: "pt" },
+  ]);
+  await expect(page.locator("#explain .alert")).toHaveCount(0);
+  await expect(page.getByLabel("Word to look up")).toBeFocused();
 });
 
 test("seções desligadas não aparecem", async ({ page }) => {

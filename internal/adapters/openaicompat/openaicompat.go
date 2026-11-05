@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"translator-overlay/internal/lookup"
 )
 
 type Client struct {
@@ -61,15 +63,19 @@ func (c *Client) Stream(ctx context.Context, system, user string, onText func(st
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("can't reach %s, is the server running? (Ollama: `ollama serve`): %w", c.baseURL, err)
+		return fmt.Errorf("can't reach %s, is the server running? (Ollama: `ollama serve`): %w: %w", c.baseURL, lookup.ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		kind := statusKind(resp.StatusCode)
 		if resp.StatusCode == http.StatusNotFound {
-			return fmt.Errorf("model %q not found at %s (Ollama: `ollama pull %s`): %s", c.model, c.baseURL, c.model, bytes.TrimSpace(msg))
+			return fmt.Errorf("model %q not found at %s (Ollama: `ollama pull %s`): %w: %s", c.model, c.baseURL, c.model, kind, bytes.TrimSpace(msg))
 		}
-		return fmt.Errorf("%s: %s", resp.Status, bytes.TrimSpace(msg))
+		if kind == nil {
+			return fmt.Errorf("%s: %s", resp.Status, bytes.TrimSpace(msg))
+		}
+		return fmt.Errorf("%s: %w: %s", resp.Status, kind, bytes.TrimSpace(msg))
 	}
 
 	sc := bufio.NewScanner(resp.Body)
@@ -92,4 +98,19 @@ func (c *Client) Stream(ctx context.Context, system, user string, onText func(st
 		}
 	}
 	return sc.Err()
+}
+
+// statusKind maps an HTTP status to a lookup error kind, nil when none fits.
+func statusKind(code int) error {
+	switch {
+	case code == http.StatusNotFound:
+		return lookup.ErrModelNotFound
+	case code == http.StatusUnauthorized, code == http.StatusForbidden:
+		return lookup.ErrAuth
+	case code == http.StatusTooManyRequests:
+		return lookup.ErrRateLimited
+	case code >= 500:
+		return lookup.ErrUnavailable
+	}
+	return nil
 }

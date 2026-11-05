@@ -3,6 +3,7 @@ package dictionaryapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -50,4 +51,46 @@ func TestLookup(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestLookupErrors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		statuses  []int // resposta de cada tentativa, em ordem
+		wantErr   error
+		wantCalls int32
+	}{
+		{name: "502 then 200 retries once", statuses: []int{502, 200}, wantCalls: 2},
+		{name: "502 twice gives up", statuses: []int{502, 502}, wantErr: lookup.ErrUnavailable, wantCalls: 2},
+		{name: "429 does not retry", statuses: []int{429}, wantErr: lookup.ErrRateLimited, wantCalls: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tt.statuses[calls.Add(1)-1])
+				w.Write([]byte(`[]`))
+			}))
+			defer srv.Close()
+
+			_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), "word")
+			if tt.wantErr == nil {
+				require.NoError(t, err)
+			} else {
+				assert.ErrorIs(t, err, tt.wantErr)
+			}
+			assert.Equal(t, tt.wantCalls, calls.Load())
+		})
+	}
+}
+
+func TestLookupUnreachable(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close() // nada mais escutando
+
+	_, err := Client{BaseURL: srv.URL + "/"}.Lookup(t.Context(), "word")
+	assert.ErrorIs(t, err, lookup.ErrUnavailable)
 }

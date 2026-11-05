@@ -25,6 +25,7 @@
     --text: light-dark(#1d1d1f, #f5f5f7); --muted: light-dark(#0008, #fff9); --line: light-dark(#0001, #fff1);
     --field: light-dark(#0000000d, #ffffff1a); --track: light-dark(#0002, #fff3);
     --accent: light-dark(#007aff, #0a84ff); --on-accent: #fff; --error: light-dark(#d70015, #ff6961);
+    --error-bg: light-dark(#d700150f, #ff69611f);
   }
   html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; font: var(--text-md)/var(--leading) var(--font); background: var(--bg); color: var(--text); }
@@ -48,6 +49,10 @@
   .ex { font-style: italic; color: var(--muted); }
   .raw { white-space: pre-wrap; }
   .note { margin: var(--space-sm) 0 0; color: var(--muted); }
+  /* Falha de integração: frase amigável vinda do Go e um jeito rápido de tentar de novo. */
+  .alert { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-md); background: var(--error-bg); }
+  .alert button { flex: none; height: var(--control-h); padding: 0 var(--space-md); border: none; border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); color: var(--text); background: var(--field); cursor: pointer; }
+  .alert button:hover { background: var(--track); }
 
   /* Rodapé: dicas de teclado à esquerda, ações à direita. Muda de conteúdo na tela de ajustes. */
   footer { display: flex; padding: var(--space-sm) var(--gutter); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); }
@@ -149,6 +154,14 @@
   let explainText = "", explainDone = false;
 
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
+  function alertBox(message) {
+    const box = el("div", "alert");
+    box.setAttribute("role", "status");
+    const retry = el("button", "", "Try again");
+    retry.addEventListener("click", () => { lookup(lastWord); q.focus(); });
+    box.append(el("span", "", message), retry);
+    return box;
+  }
 
   function setLang(l) {
     lang = l;
@@ -176,7 +189,7 @@
 
   wails.Events.On("dict:result", ({ data }) => {
     if (data.id !== current) return;
-    if (data.error) return dict.replaceChildren(el("p", "note", "Dictionary unavailable: " + data.error));
+    if (data.error) return dict.replaceChildren(el("h2", "", "Dictionary"), alertBox(data.error));
     if (!data.entries?.length) return dict.replaceChildren(el("p", "note", "Not found in the dictionary."));
     const e0 = data.entries[0];
     $("head").querySelector(".word").textContent = e0.word;
@@ -236,7 +249,7 @@
     if (data.id !== current) return;
     explainDone = true;
     renderExplain();
-    if (data.error) $("explain").append(el("p", "note", "Explanation failed: " + data.error));
+    if (data.error) $("explain").append(el("h2", "", "AI explanation"), alertBox(data.error));
   });
 
 

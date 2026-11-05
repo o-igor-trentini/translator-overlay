@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"translator-overlay/internal/lookup"
 )
 
 func TestStream(t *testing.T) {
@@ -48,6 +50,7 @@ func TestStreamErrors(t *testing.T) {
 		model   string
 		baseURL func(t *testing.T) string
 		wantErr string
+		kind    error
 	}{
 		{
 			name:  "model not found suggests ollama pull",
@@ -60,6 +63,7 @@ func TestStreamErrors(t *testing.T) {
 				return srv.URL
 			},
 			wantErr: "ollama pull nope",
+			kind:    lookup.ErrModelNotFound,
 		},
 		{
 			name:  "connection refused asks if the server runs",
@@ -70,13 +74,29 @@ func TestStreamErrors(t *testing.T) {
 				return srv.URL
 			},
 			wantErr: "is the server running?",
+			kind:    lookup.ErrUnavailable,
 		},
+		{name: "401 is an auth error", model: "m", baseURL: status(http.StatusUnauthorized), wantErr: "401", kind: lookup.ErrAuth},
+		{name: "429 is rate limited", model: "m", baseURL: status(http.StatusTooManyRequests), wantErr: "429", kind: lookup.ErrRateLimited},
+		{name: "500 is unavailable", model: "m", baseURL: status(http.StatusInternalServerError), wantErr: "500", kind: lookup.ErrUnavailable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := New(tt.baseURL(t), tt.model, "").Stream(t.Context(), "s", "u", func(string) {})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
+			assert.ErrorIs(t, err, tt.kind)
 		})
+	}
+}
+
+// status returns a baseURL whose server always answers code.
+func status(code int) func(t *testing.T) string {
+	return func(t *testing.T) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "nope", code)
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
 	}
 }

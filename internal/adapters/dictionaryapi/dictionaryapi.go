@@ -8,16 +8,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"translator-overlay/internal/lookup"
 )
 
 type Client struct {
-	BaseURL string
+	BaseURL    string
+	RetryDelay time.Duration
 }
 
 func New() Client {
-	return Client{BaseURL: "https://api.dictionaryapi.dev/api/v2/entries/en/"}
+	return Client{BaseURL: "https://api.dictionaryapi.dev/api/v2/entries/en/", RetryDelay: 500 * time.Millisecond}
 }
 
 // wireEntry is the subset of the API response we read.
@@ -31,19 +33,32 @@ type wireEntry struct {
 }
 
 func (c Client) Lookup(ctx context.Context, word string) ([]lookup.Entry, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+url.PathEscape(word), nil)
-	if err != nil {
-		return nil, err
+	resp, err := c.get(ctx, word)
+	// O dictionaryapi.dev devolve 502 de vez em quando e acerta na tentativa seguinte.
+	if err == nil && resp.StatusCode >= 500 {
+		resp.Body.Close()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(c.RetryDelay):
+		}
+		resp, err = c.get(ctx, word)
 	}
-	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("dictionary: %w: %w", lookup.ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound:
+	switch {
+	case resp.StatusCode == http.StatusOK:
+	case resp.StatusCode == http.StatusNotFound:
 		return nil, nil
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return nil, fmt.Errorf("dictionary: %w", lookup.ErrRateLimited)
+	case resp.StatusCode >= 500:
+		return nil, fmt.Errorf("dictionary: %w: %s", lookup.ErrUnavailable, resp.Status)
 	default:
 		return nil, fmt.Errorf("dictionary: %s", resp.Status)
 	}
@@ -61,4 +76,12 @@ func (c Client) Lookup(ctx context.Context, word string) ([]lookup.Entry, error)
 		entries = append(entries, lookup.Entry{Word: w.Word, Phonetic: phonetic, Meanings: w.Meanings})
 	}
 	return entries, nil
+}
+
+func (c Client) get(ctx context.Context, word string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+url.PathEscape(word), nil)
+	if err != nil {
+		return nil, err
+	}
+	return http.DefaultClient.Do(req)
 }

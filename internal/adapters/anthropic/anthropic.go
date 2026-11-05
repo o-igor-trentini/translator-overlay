@@ -4,10 +4,13 @@ package anthropic
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+
+	"translator-overlay/internal/lookup"
 )
 
 type Client struct {
@@ -36,8 +39,21 @@ func (c *Client) Stream(ctx context.Context, system, user string, onText func(st
 		}
 	}
 	err := stream.Err()
-	if apiErr, ok := errors.AsType[*sdk.Error](err); ok && apiErr.StatusCode == http.StatusUnauthorized {
-		return errors.New("invalid Anthropic API key (check ai.apiKey in config.json)")
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	apiErr, ok := errors.AsType[*sdk.Error](err)
+	switch {
+	case !ok:
+		return fmt.Errorf("anthropic: %w: %w", lookup.ErrUnavailable, err) // rede, DNS, timeout
+	case apiErr.StatusCode == http.StatusUnauthorized, apiErr.StatusCode == http.StatusForbidden:
+		return fmt.Errorf("anthropic: %w: %w", lookup.ErrAuth, err)
+	case apiErr.StatusCode == http.StatusNotFound:
+		return fmt.Errorf("anthropic: %w: %w", lookup.ErrModelNotFound, err)
+	case apiErr.StatusCode == http.StatusTooManyRequests:
+		return fmt.Errorf("anthropic: %w: %w", lookup.ErrRateLimited, err)
+	case apiErr.StatusCode >= 500: // inclui 529, API sobrecarregada
+		return fmt.Errorf("anthropic: %w: %w", lookup.ErrUnavailable, err)
 	}
 	return err
 }

@@ -172,8 +172,9 @@ func (o *overlay) lookup(req LookupRequest) {
 func (o *overlay) define(ctx context.Context, svc lookup.Service, id int, word string) {
 	entries, err := svc.Define(ctx, word)
 	res := DictResult{ID: id, Entries: entries}
-	if err != nil {
-		res.Error = err.Error()
+	if err != nil && ctx.Err() == nil {
+		log.Printf("dictionary %q: %v", word, err)
+		res.Error = friendly(err, dictMessages)
 	}
 	o.app.Event.Emit("dict:result", res)
 }
@@ -184,7 +185,8 @@ func (o *overlay) explain(ctx context.Context, svc lookup.Service, req LookupReq
 	})
 	end := ExplainEnd{ID: req.ID}
 	if err != nil && ctx.Err() == nil {
-		end.Error = err.Error()
+		log.Printf("explain %q: %v", word, err)
+		end.Error = friendly(err, aiMessages)
 	}
 	o.app.Event.Emit("explain:end", end)
 }
@@ -291,4 +293,31 @@ func Run(d Deps) error {
 
 	log.Printf("listening on %s", shortcut)
 	return app.Run()
+}
+
+// O frontend mostra estas frases no lugar do erro técnico, que vai só para o log.
+var dictMessages = map[error]string{
+	lookup.ErrUnavailable: "The dictionary is offline right now. Try again in a few seconds.",
+	lookup.ErrRateLimited: "Too many lookups in a row. Wait a few seconds and try again.",
+	nil:                   "The dictionary couldn't answer this time. Try again.",
+}
+
+var aiMessages = map[error]string{
+	lookup.ErrNoLLM:         "The AI isn't set up yet. Open Settings (⌘,) to choose a provider.",
+	lookup.ErrUnavailable:   "Couldn't reach the AI. If you use Ollama, check that it's running.",
+	lookup.ErrRateLimited:   "The AI is busy right now. Wait a moment and try again.",
+	lookup.ErrAuth:          "The AI rejected the API key. Check it in Settings (⌘,).",
+	lookup.ErrModelNotFound: "The AI model wasn't found. Check its name in Settings (⌘,); on Ollama, download it with ollama pull.",
+	nil:                     "The AI couldn't answer this time. Try again.",
+}
+
+// friendly returns the message for the first error kind err matches; the nil
+// key is the fallback.
+func friendly(err error, messages map[error]string) string {
+	for kind, msg := range messages {
+		if kind != nil && errors.Is(err, kind) {
+			return msg
+		}
+	}
+	return messages[nil]
 }

@@ -50,6 +50,15 @@ func (s Service) Define(ctx context.Context, word string) ([]Entry, error) {
 // ErrNoLLM means the AI provider isn't configured correctly.
 var ErrNoLLM = errors.New("AI isn't configured, fix it in Settings")
 
+// Tipos de falha de integração. Os adapters embrulham o erro técnico com um
+// destes (%w) para a UI escolher a mensagem amigável com errors.Is.
+var (
+	ErrUnavailable   = errors.New("service unavailable")
+	ErrRateLimited   = errors.New("too many requests")
+	ErrAuth          = errors.New("invalid API key")
+	ErrModelNotFound = errors.New("model not found")
+)
+
 // Explain streams an explanation of word written in lang ("pt" or "en");
 // length "short" asks for just the main meaning.
 func (s Service) Explain(ctx context.Context, word, lang, length string, onText func(string)) error {

@@ -107,12 +107,18 @@ Para usar outro modelo no Ollama, baixe antes (`ollama pull qwen2.5:7b`) e digit
 
 ## Solução de problemas
 
-| Sintoma | Causa provável |
+Quando uma integração falha, o overlay mostra um aviso curto com o botão **Try again**. O erro técnico completo vai para o log do app.
+
+| Aviso | Causa provável |
 |---|---|
-| `can't reach http://localhost:11434/v1, is the server running?` | O Ollama não está rodando: `brew services start ollama` |
-| `model "..." not found` | O modelo não foi baixado: `ollama pull <modelo>` |
-| O atalho não abre nada | Outro app usa o mesmo atalho; escolha outro nos ajustes. Se o sistema recusar o atalho salvo na inicialização, o app volta para o padrão (`Option+Space`) |
+| `Couldn't reach the AI.` | O Ollama não está rodando: `brew services start ollama` |
+| `The AI model wasn't found.` | O modelo não foi baixado (`ollama pull <modelo>`) ou o nome está errado nos ajustes |
+| `The AI rejected the API key.` | Chave de API inválida ou sem permissão; corrija nos ajustes |
+| `The AI isn't set up yet.` | Falta configurar o fornecedor de IA nos ajustes |
+| `The dictionary is offline right now.` | O dictionaryapi.dev está fora do ar (o app já tenta de novo uma vez); espere e tente outra vez |
+| `Too many lookups in a row.` / `The AI is busy right now.` | Limite de uso do serviço; espere alguns segundos |
 | `Not found in the dictionary.` | O dicionário só cobre palavras em inglês e não tem gírias ou expressões; a explicação por IA continua funcionando |
+| O atalho não abre nada | Outro app usa o mesmo atalho; escolha outro nos ajustes. Se o sistema recusar o atalho salvo na inicialização, o app volta para o padrão (`Option+Space`) |
 
 ## Desenvolvimento
 
