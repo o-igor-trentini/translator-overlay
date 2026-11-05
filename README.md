@@ -114,36 +114,6 @@ Para usar outro modelo no Ollama, baixe antes (`ollama pull qwen2.5:7b`) e digit
 | O atalho não abre nada | Outro app usa o mesmo atalho; escolha outro nos ajustes. Se o sistema recusar o atalho salvo na inicialização, o app volta para o padrão (`Option+Space`) |
 | `Not found in the dictionary.` | O dicionário só cobre palavras em inglês e não tem gírias ou expressões; a seção Contexto continua funcionando |
 
-## Arquitetura
-
-O projeto segue o padrão ports/adapters: o núcleo não conhece Wails, HTTP nem nenhum SDK.
-
-```
-main.go                            só embute o frontend e chama o bootstrap
-internal/bootstrap/                raiz de composição: lê a config, monta os adapters e injeta na UI
-internal/lookup/                   núcleo: portas Dictionary e LLM, Service e prompt
-internal/adapters/dictionaryapi/   Dictionary → dictionaryapi.dev
-internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
-internal/adapters/anthropic/       LLM → Claude
-internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS)
-internal/config/                   leitura e gravação do config.json
-internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
-frontend/index.html                interface (HTML/JS puro, sem build)
-```
-
-Para adicionar um fornecedor de IA, crie um adapter que implemente `lookup.LLM`:
-
-```go
-Stream(ctx context.Context, system, user string, onText func(string)) error
-```
-
-e acrescente um `case` em `NewLLM`, em `internal/bootstrap/llm.go`.
-
-O que muda de um sistema operacional para outro (atalho padrão, controle de mídia) fica em `internal/bootstrap/platform_<so>.go`. A UI recebe tudo pronto pelo struct `ui.Deps` e não conhece nenhuma implementação concreta.
-
 ## Desenvolvimento
 
-```sh
-go test ./...
-go vet ./...
-```
+Arquitetura, comandos e regras de código estão no [CONTRIBUTING.md](CONTRIBUTING.md).

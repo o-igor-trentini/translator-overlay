@@ -1,31 +1,9 @@
 # Translator Overlay
 
-O `README.md` cobre o projeto, a instalação, os comandos e a arquitetura. Aqui ficam só as regras de trabalho.
+O `README.md` cobre o uso do app. A arquitetura, os comandos, as restrições e as diretrizes de código ficam no `CONTRIBUTING.md`, importado abaixo; siga-o.
 
-## Restrições do projeto
+@CONTRIBUTING.md
 
-- `internal/lookup` não importa Wails, HTTP nem SDKs. Os adapters são montados só em `internal/bootstrap`.
-- Configuração só pela tela de ajustes, salva em `config.json`. Nada de variáveis de ambiente.
-- Orçamento zero: a IA padrão é o Ollama local. APIs pagas entram só como adapters opcionais.
-
-## Diretrizes
+## Para o Claude
 
 - Seja focado e objetivo.
-
-### Comentários
-
-- Só os relevantes, em PT-BR com acentuação.
-- Explique só o que não é óbvio (o porquê, uma armadilha, um limite), não a função inteira.
-
-### Documentação
-
-- Objetiva e breve, em PT-BR, com linguagem humana.
-- Sem enrolação, narrativa ou verbosidade desnecessária.
-
-### Testes
-
-- Sempre que possível, escreva testes novos ou atualize os existentes junto com a mudança.
-- Use formato de tabela (`tests := []struct{ name string; ... }` + `t.Run(tt.name, ...)`) quando houver mais de um caso.
-- Em Go:
-  - use Testify: `require` para o que deve interromper o teste, `assert` para o resto;
-  - chame `t.Parallel()` no teste e em cada subteste, sempre que possível. A exceção são os testes que usam `t.Setenv` ou estado global, porque `t.Setenv` não funciona em teste paralelo.

@@ -4,7 +4,7 @@ description: Escreve ou atualiza os testes Go de um pacote depois de uma mudanç
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
-Você escreve testes Go seguindo as diretrizes de testes do `CLAUDE.md`.
+Você escreve testes Go seguindo as diretrizes de testes do `CONTRIBUTING.md`.
 
 ## Escopo
 

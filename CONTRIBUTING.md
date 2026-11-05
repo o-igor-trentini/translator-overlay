@@ -1,0 +1,65 @@
+# Contribuindo
+
+Como o projeto é organizado e as regras para mudar o código. Instalação e uso estão no [README](README.md).
+
+## Comandos
+
+```sh
+scripts/run.sh     # sobe o Ollama, compila e roda o overlay
+go test ./...
+go vet ./...
+```
+
+## Arquitetura
+
+O projeto segue o padrão ports/adapters: o núcleo não conhece Wails, HTTP nem nenhum SDK.
+
+```
+main.go                            só embute o frontend e chama o bootstrap
+internal/bootstrap/                raiz de composição: lê a config, monta os adapters e injeta na UI
+internal/lookup/                   núcleo: portas Dictionary e LLM, Service e prompt
+internal/adapters/dictionaryapi/   Dictionary → dictionaryapi.dev
+internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
+internal/adapters/anthropic/       LLM → Claude
+internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS)
+internal/config/                   leitura e gravação do config.json
+internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
+frontend/index.html                interface (HTML/JS puro, sem build)
+scripts/                           scripts auxiliares de desenvolvimento
+```
+
+Para adicionar um fornecedor de IA, crie um adapter que implemente `lookup.LLM`:
+
+```go
+Stream(ctx context.Context, system, user string, onText func(string)) error
+```
+
+e acrescente um `case` em `NewLLM`, em `internal/bootstrap/llm.go`.
+
+O que muda de um sistema operacional para outro (atalho padrão, controle de mídia) fica em `internal/bootstrap/platform_<so>.go`. A UI recebe tudo pronto pelo struct `ui.Deps` e não conhece nenhuma implementação concreta.
+
+## Restrições do projeto
+
+- `internal/lookup` não importa Wails, HTTP nem SDKs. Os adapters são montados só em `internal/bootstrap`.
+- Configuração só pela tela de ajustes, salva em `config.json`. Nada de variáveis de ambiente.
+- Orçamento zero: a IA padrão é o Ollama local. APIs pagas entram só como adapters opcionais.
+
+## Diretrizes
+
+### Comentários
+
+- Só os relevantes, em PT-BR com acentuação.
+- Explique só o que não é óbvio (o porquê, uma armadilha, um limite), não a função inteira.
+
+### Documentação
+
+- Objetiva e breve, em PT-BR, com linguagem humana.
+- Sem enrolação, narrativa ou verbosidade desnecessária.
+
+### Testes
+
+- Sempre que possível, escreva testes novos ou atualize os existentes junto com a mudança.
+- Use formato de tabela (`tests := []struct{ name string; ... }` + `t.Run(tt.name, ...)`) quando houver mais de um caso.
+- Em Go:
+  - use Testify: `require` para o que deve interromper o teste, `assert` para o resto;
+  - chame `t.Parallel()` no teste e em cada subteste, sempre que possível. A exceção são os testes que usam `t.Setenv` ou estado global, porque `t.Setenv` não funciona em teste paralelo.
