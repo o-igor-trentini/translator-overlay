@@ -16,6 +16,8 @@ type Entry struct {
 	Word    string            `json:"word"`              // como foi digitada na última busca
 	Dict    []lookup.Entry    `json:"dict,omitempty"`    // só resultado encontrado
 	Explain map[string]string `json:"explain,omitempty"` // ExplainKey → texto
+	// DictTr guarda, por idioma, as definições de lookup.Senses(Dict) traduzidas pela IA.
+	DictTr map[string][]string `json:"dictTr,omitempty"`
 }
 
 // Store mantém tudo na memória e regrava o arquivo inteiro a cada mudança:
@@ -53,7 +55,7 @@ func (s *Store) index(word string) int {
 	return -1
 }
 
-// Get devolve uma cópia rasa; não altere Dict nem Explain.
+// Get devolve uma cópia rasa; não altere Dict, Explain nem DictTr.
 func (s *Store) Get(word string) (Entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,6 +79,10 @@ func (s *Store) Update(word string, fn func(*Entry)) error {
 	e.Explain = maps.Clone(e.Explain)
 	if e.Explain == nil {
 		e.Explain = map[string]string{}
+	}
+	e.DictTr = maps.Clone(e.DictTr)
+	if e.DictTr == nil {
+		e.DictTr = map[string][]string{}
 	}
 	if fn != nil {
 		fn(&e)

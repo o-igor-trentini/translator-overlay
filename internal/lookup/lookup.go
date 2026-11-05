@@ -78,19 +78,19 @@ var langNames = map[string]string{"pt": "Brazilian Portuguese", "en": "English"}
 
 // PromptVersion muda junto com o prompt, para o histórico não servir
 // explicações geradas pelo prompt antigo.
-const PromptVersion = "2"
+const PromptVersion = "3"
 
 // Resposta modelo no idioma pedido: sem ela, modelos pequenos (gemma3:4b)
 // respondem em inglês e variam maiúsculas e aspas. As linhas extras só entram
 // na explicação longa.
 var examples = map[string]struct{ short, long string }{
 	"pt": {
-		short: "MEANING: (substantivo, informal, britânico) cara, sujeito\nEXAMPLE: That bloke over there owes me twenty quid.",
-		long:  "\nEXAMPLE: He's a decent bloke, you'll like him.\nPHRASE: a good bloke — um cara gente boa",
+		short: "MEANING: (substantivo, informal, britânico) cara, sujeito\nEXAMPLE: That bloke over there owes me twenty quid.\nEXAMPLE: He's a decent bloke, you'll like him.",
+		long:  "\nEXAMPLE: Some bloke at the pub told me about it.\nPHRASE: a good bloke — um cara gente boa",
 	},
 	"en": {
-		short: "MEANING: (noun, informal, british) a man, a guy\nEXAMPLE: That bloke over there owes me twenty quid.",
-		long:  "\nEXAMPLE: He's a decent bloke, you'll like him.\nPHRASE: a good bloke — a nice, decent man",
+		short: "MEANING: (noun, informal, british) a man, a guy\nEXAMPLE: That bloke over there owes me twenty quid.\nEXAMPLE: He's a decent bloke, you'll like him.",
+		long:  "\nEXAMPLE: Some bloke at the pub told me about it.\nPHRASE: a good bloke — a nice, decent man",
 	},
 }
 
@@ -105,10 +105,10 @@ func NormalizeLang(lang string) string {
 // systemPrompt pede um template de linhas rotuladas. O frontend monta as seções
 // a partir desses rótulos, então mudar um deles exige mudar o index.html junto.
 func systemPrompt(lang string, short bool) string {
-	meanings, exampleLines, phrases := "1 line, the most common meaning", "1 line", ""
+	meanings, exampleLines, phrases := "1 line, the most common meaning", "2 lines", ""
 	sample := examples[lang].short
 	if !short {
-		meanings, exampleLines = "1 line per common meaning, most frequent first, at most 4", "2 or 3 lines"
+		meanings, exampleLines = "1 line per common meaning, most frequent first, at most 4", "3 or 4 lines"
 		phrases = "PHRASE: <common expression or collocation with the word> — <its meaning>   (up to 3 lines; leave them out if there are none)\n"
 		sample += examples[lang].long
 	}

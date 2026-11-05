@@ -21,7 +21,7 @@ O projeto segue o padrão ports/adapters: o núcleo não conhece Wails, HTTP nem
 ```
 main.go                            só embute o frontend e chama o bootstrap
 internal/bootstrap/                raiz de composição: lê a config, monta o logger e os adapters e injeta na UI
-internal/lookup/                   núcleo: portas Dictionary e LLM, Service e prompt
+internal/lookup/                   núcleo: portas Dictionary e LLM, Service, prompt e tradução das definições
 internal/adapters/dictionaryapi/   Dictionary → dictionaryapi.dev
 internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
 internal/adapters/anthropic/       LLM → Claude

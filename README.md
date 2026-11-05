@@ -4,7 +4,7 @@ Overlay estilo Spotlight para consultar palavras desconhecidas enquanto você as
 
 Aperte o atalho, digite a palavra e veja:
 
-- **Dicionário**: pronúncia, classes gramaticais, definições e exemplos (via [dictionaryapi.dev](https://dictionaryapi.dev)).
+- **Dicionário**: pronúncia, classes gramaticais, definições e exemplos (via [dictionaryapi.dev](https://dictionaryapi.dev)). Com a explicação em português e a IA ligada, a classe e as definições aparecem traduzidas; os exemplos ficam em inglês.
 - **Explicação por IA**: sempre no mesmo formato, com as seções **Meaning** (cada significado com classe gramatical e registro: formal, informal, gíria, britânico ou americano), **Examples** e **Phrases** (expressões comuns). Se a palavra parecer escrita errado, aparece qual foi entendida. A explicação vem em português ou inglês; os exemplos ficam sempre em inglês.
 
 A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem chave de API.
@@ -71,7 +71,7 @@ Limitações:
 
 ### Histórico
 
-Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa delas ou use `↓`/`↑` e `Enter`. Uma palavra que já está no histórico responde na hora, sem consultar o dicionário nem a IA. A explicação é guardada por idioma e tamanho: trocar o idioma nos ajustes gera e guarda outra. O botão **Regenerate** pede uma explicação nova e substitui a salva.
+Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa delas ou use `↓`/`↑` e `Enter`. Uma palavra que já está no histórico responde na hora, sem consultar o dicionário nem a IA. A explicação é guardada por idioma e tamanho: trocar o idioma nos ajustes gera e guarda outra. O botão **Regenerate**, no rodapé, pede uma explicação nova e substitui a salva.
 
 O histórico fica em `~/Library/Application Support/translator-overlay/history.json`. Para apagá-lo, use **Clear history** nos ajustes.
 
@@ -90,7 +90,7 @@ Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou **Settings**), e a
 | Nível de log (o que o app escreve no log: só erros, avisos, normal ou debug) | normal |
 | Busca no dicionário | ligada |
 | Explicação por IA | ligada |
-| Tamanho da explicação | longa (a curta traz só o significado principal e um exemplo) |
+| Tamanho da explicação | longa (a curta traz só o significado principal e dois exemplos) |
 | Idioma da explicação | português |
 | Fornecedor de IA, modelo, URL do servidor e chave (só aparecem os campos que o fornecedor usa) | Ollama local com `gemma3:4b` |
 

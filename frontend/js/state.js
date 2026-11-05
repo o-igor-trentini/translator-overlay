@@ -7,4 +7,5 @@ export const state = {
   recent: [],
   explainText: "",
   explainDone: false,
+  canRegen: false, // a explicação atual terminou com texto
 };

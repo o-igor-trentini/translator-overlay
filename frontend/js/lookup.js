@@ -28,11 +28,13 @@ export function renderRecent() {
   });
   $("recent").replaceChildren(...(on ? [el("h2", "", t("recent.title")), listOf(items)] : []));
   for (const id of ["head", "dict", "explainBox"]) $(id).hidden = on;
+  $("regen").hidden = on || !state.canRegen;
 }
 
 // fresh pede ao Go uma explicação nova no lugar da guardada no histórico.
 function lookup(word, fresh = false) {
   state.lastWord = word;
+  state.canRegen = false;
   state.recent = [word, ...state.recent.filter(w => w.toLowerCase() !== word.toLowerCase())];
   renderRecent();
   const id = ++state.current;
@@ -55,17 +57,13 @@ export function applyShown(s) {
 wails.Events.On("dict:result", ({ data }) => {
   if (data.id !== state.current) return;
   if (data.error) return dict.replaceChildren(el("h2", "", t("dict.title")), alertBox(t("dict.err." + data.error)));
-  if (!data.entries?.length) return dict.replaceChildren(el("p", "note", t("dict.notFound")));
-  const e0 = data.entries[0];
-  $("head").querySelector(".word").textContent = e0.word;
-  $("head").querySelector(".phon").textContent = e0.phonetic;
-  // Até 2 definições por classe e 4 no total: o overlay é para consulta rápida.
-  const senses = data.entries.flatMap(e => e.meanings ?? [])
-    .flatMap(m => (m.definitions ?? []).slice(0, 2).map(d => ({ pos: m.partOfSpeech, ...d }))).slice(0, 4);
+  if (!data.senses?.length) return dict.replaceChildren(el("p", "note", t("dict.notFound")));
+  $("head").querySelector(".word").textContent = data.word;
+  $("head").querySelector(".phon").textContent = data.phonetic ?? "";
   const ul = el("ul", "list");
-  for (const d of senses) {
+  for (const d of data.senses) {
     const li = el("li");
-    li.append(el("span", "tag", d.pos), d.definition);
+    li.append(el("span", "tag", d.partOfSpeech), d.definition);
     if (d.example) li.append(el("div", "ex", "“" + d.example + "”"));
     ul.append(li);
   }
@@ -83,11 +81,11 @@ wails.Events.On("explain:end", ({ data }) => {
   state.explainDone = true;
   renderExplain();
   if (data.error) return $("explain").append(el("h2", "", t("ai.title")), alertBox(t("ai.err." + data.error)));
-  if (!state.explainText.trim()) return;
-  const regen = el("button", "action", t("ai.regenerate"));
-  regen.addEventListener("click", () => { lookup(state.lastWord, true); q.focus(); });
-  $("explain").append(regen);
+  state.canRegen = !!state.explainText.trim();
+  renderRecent();
 });
+
+$("regen").addEventListener("click", () => { lookup(state.lastWord, true); q.focus(); });
 
 q.addEventListener("keydown", e => {
   if (e.key === "Enter" && q.value.trim()) lookup(q.value.trim());
