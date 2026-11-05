@@ -61,6 +61,10 @@ O que muda de um sistema operacional para outro (atalho padrão, controle de mí
 - Objetiva e breve, em PT-BR, com linguagem humana.
 - Sem enrolação, narrativa ou verbosidade desnecessária.
 
+### Interface
+
+- Espaço, raio, tamanho de fonte, cor e altura de controle vêm dos tokens no `:root` do `frontend/index.html`. Não escreva `px` ou cor solta nas regras: use um token existente ou crie um novo lá.
+
 ### Testes
 
 - Sempre que possível, escreva testes novos ou atualize os existentes junto com a mudança.
