@@ -1,0 +1,14 @@
+/* Ajustes no estilo dos Ajustes do Sistema: grupos com uma linha por opção. */
+#settings { flex: 1; overflow-y: auto; padding: 0 var(--gutter) var(--space-md); }
+#settings h2 { margin: var(--space-md) var(--space-xs) var(--space-xs); font-size: var(--text-sm); text-transform: none; letter-spacing: 0; }
+#settings fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+.group { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--group); }
+#settings .group > * + *, #settings fieldset > * + * { border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); min-height: var(--row-h); padding: var(--space-2xs) var(--space-md); }
+.row > :first-child { min-width: 0; }
+.row small { display: block; font-size: var(--text-sm); line-height: var(--leading-tight); color: var(--muted); }
+fieldset:disabled .row { opacity: .4; }
+.row input:not([type=checkbox], [type=radio]), .row select { flex: none; box-sizing: border-box; width: min(280px, 50%); height: var(--control-h); padding: 0 var(--space-sm); border: none; border-radius: var(--radius-md); font: inherit; color: inherit; background: var(--field); }
+#sShortcut { text-align: center; font-weight: 500; cursor: pointer; caret-color: transparent; }
+#sShortcut:focus { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+#sShortcut:focus::placeholder { color: var(--accent); }

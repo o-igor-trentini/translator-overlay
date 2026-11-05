@@ -1,0 +1,15 @@
+/* Busca e resultados. */
+#q { margin: var(--gutter) var(--gutter) 0; padding: var(--space-sm) var(--space-md); font-size: var(--text-xl); font-weight: 300; outline: none; }
+main { flex: 1; overflow-y: auto; overflow-wrap: break-word; padding: var(--space-xs) var(--gutter) var(--space-md); }
+section:empty { display: none; }
+#head { padding-top: var(--space-md); }
+#head:empty { display: none; }
+.word { font-size: var(--text-lg); font-weight: 600; }
+.phon { margin-left: var(--space-sm); color: var(--muted); }
+.ex { font-style: italic; color: var(--muted); }
+.raw { white-space: pre-wrap; }
+
+/* Histórico: aparece com o campo vazio, um botão por palavra. */
+#recent .list > li + li { margin-top: 0; }
+#recent button { display: block; width: 100%; padding: var(--space-xs) var(--space-sm); border: none; border-radius: var(--radius-md); font: inherit; text-align: left; color: inherit; background: none; cursor: pointer; }
+#recent button:hover, #recent button:focus-visible { background: var(--field); }

@@ -1,0 +1,11 @@
+/* Rodapé: dicas de teclado à esquerda, ações à direita. Muda de conteúdo na tela de ajustes. */
+footer { display: flex; padding: var(--space-sm) var(--gutter); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); }
+footer > div, footer .group-inline { display: flex; align-items: center; gap: var(--space-md); }
+footer > div { flex: 1; justify-content: space-between; }
+footer button { padding: var(--space-xs) var(--space-sm); border: none; border-radius: var(--radius-md); font: inherit; color: var(--text); background: none; cursor: pointer; }
+footer button:hover { background: var(--field); }
+footer button kbd { margin: 0 0 0 var(--space-xs); }
+footer .primary { padding-inline: var(--space-lg); font-weight: 600; color: var(--on-accent); background: var(--accent); }
+footer .primary:hover { background: var(--accent); filter: brightness(1.1); }
+footer .primary kbd { color: var(--on-accent); background: #fff3; box-shadow: none; }
+#settingsErr { margin: 0; color: var(--error); white-space: pre-wrap; }

@@ -1,14 +1,16 @@
 import { test, expect } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
-const html = fileURLToPath(new URL("../frontend/index.html", import.meta.url));
+const frontend = new URL("../frontend/", import.meta.url);
 const runtime = fileURLToPath(new URL("./wails-runtime.js", import.meta.url));
 
 // Sem servidor: o Playwright intercepta as requisições e entrega os arquivos do disco.
 test.beforeEach(async ({ page }) => {
-  await page.route("http://overlay.test/**", route =>
-    route.fulfill({ path: route.request().url().endsWith("/wails/runtime.js") ? runtime : html }),
-  );
+  await page.route("http://overlay.test/**", route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/wails/runtime.js") return route.fulfill({ path: runtime });
+    route.fulfill({ path: fileURLToPath(new URL("." + (pathname === "/" ? "/index.html" : pathname), frontend)) });
+  });
   await page.goto("http://overlay.test/");
 });
 

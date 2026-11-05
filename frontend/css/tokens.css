@@ -1,0 +1,22 @@
+/* Tokens: todo espaço, raio, fonte e cor sai daqui. Escala de espaço em base 4. */
+:root {
+  color-scheme: light dark;
+
+  --space-2xs: 2px; --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px; --space-xl: 24px;
+  --gutter: var(--space-lg);
+
+  --radius-sm: 4px; --radius-md: 6px; --radius-lg: 10px; --radius-pill: 999px;
+
+  --font: -apple-system, sans-serif;
+  --text-xs: 11px; --text-sm: 12px; --text-md: 14px; --text-lg: 18px; --text-xl: 24px;
+  --leading: 1.5; --leading-tight: 1.3;
+
+  --control-h: 28px; --row-h: 36px; --switch-w: 32px; --switch-h: 18px;
+  --shadow-sm: 0 1px 2px #0002; --duration: .15s;
+
+  --bg: light-dark(#f5f5f7, #1e1e20); --group: light-dark(#fff, #ffffff0d); --raised: light-dark(#fff, #ffffff30);
+  --text: light-dark(#1d1d1f, #f5f5f7); --muted: light-dark(#0008, #fff9); --line: light-dark(#0001, #fff1);
+  --field: light-dark(#0000000d, #ffffff1a); --track: light-dark(#0002, #fff3);
+  --accent: light-dark(#007aff, #0a84ff); --on-accent: #fff; --error: light-dark(#d70015, #ff6961);
+  --error-bg: light-dark(#d700150f, #ff69611f);
+}

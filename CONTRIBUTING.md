@@ -12,7 +12,7 @@ make test-go    # go vet + go test
 make test-e2e   # testes da interface (Playwright)
 ```
 
-Os testes em `e2e/` abrem o `frontend/index.html` no WebKit (o mesmo motor do app no macOS), no tamanho da janela, com um `/wails/runtime.js` falso (`e2e/wails-runtime.js`). O teste simula o Go disparando eventos com `window.__wails.fire` e confere o que a UI emitiu em `window.__wails.emitted`. Não precisam do app, do Wails nem do Ollama.
+Os testes em `e2e/` abrem o `frontend/` no WebKit (o mesmo motor do app no macOS), no tamanho da janela, com um `/wails/runtime.js` falso (`e2e/wails-runtime.js`). O teste simula o Go disparando eventos com `window.__wails.fire` e confere o que a UI emitiu em `window.__wails.emitted`. Não precisam do app, do Wails nem do Ollama.
 
 ## Arquitetura
 
@@ -26,10 +26,15 @@ internal/adapters/dictionaryapi/   Dictionary → dictionaryapi.dev
 internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
 internal/adapters/anthropic/       LLM → Claude
 internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS)
+internal/adapters/httpstatus/      status HTTP → tipo de erro do lookup, usado pelos adapters
 internal/config/                   leitura e gravação do config.json
 internal/history/                  histórico e cache das buscas (history.json)
+internal/jsonfile/                 leitura e gravação dos arquivos JSON (config e histórico)
 internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
-frontend/index.html                interface (HTML/JS puro, sem build)
+frontend/                          interface (HTML/CSS/JS puro, sem build)
+  index.html                       só a marcação: busca, resultados, ajustes e rodapé
+  css/                             tokens.css (variáveis), base.css (peças comuns), um arquivo por tela
+  js/                              ES modules: main.js liga tudo; lookup.js (busca), explain.js (resposta da IA), settings.js (ajustes)
 Makefile, make/                    alvos de desenvolvimento, um arquivo por área
 e2e/                               testes da interface com Playwright
 ```
@@ -81,7 +86,7 @@ As saídas de log ficam em `internal/bootstrap/logger.go`: hoje só stdout. Para
 
 ### Interface
 
-- Espaço, raio, tamanho de fonte, cor e altura de controle vêm dos tokens no `:root` do `frontend/index.html`. Não escreva `px` ou cor solta nas regras: use um token existente ou crie um novo lá.
+- Espaço, raio, tamanho de fonte, cor e altura de controle vêm dos tokens em `frontend/css/tokens.css`. Não escreva `px` ou cor solta nas regras: use um token existente ou crie um novo lá.
 
 ### Testes
 
