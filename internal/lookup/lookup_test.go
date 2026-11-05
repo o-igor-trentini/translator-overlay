@@ -2,17 +2,18 @@ package lookup
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// fakeLLM records the system prompt it was sent.
-type fakeLLM struct{ system string }
+// fakeLLM records the prompts it was sent.
+type fakeLLM struct{ system, user string }
 
-func (f *fakeLLM) Stream(_ context.Context, system, _ string, _ func(string)) error {
-	f.system = system
+func (f *fakeLLM) Stream(_ context.Context, system, user string, _ func(string)) error {
+	f.system, f.user = system, user
 	return nil
 }
 
@@ -44,10 +45,31 @@ func TestExplain(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantPrompt, tt.llm.system)
+			assert.Equal(t, "Word: word\nAnswer in "+langNames[NormalizeLang(tt.lang)]+".", tt.llm.user)
 		})
 	}
 }
 
-func TestSystemPromptLengthsDiffer(t *testing.T) {
-	assert.NotEqual(t, systemPrompt("pt", true), systemPrompt("pt", false))
+// Os rótulos são o contrato com o frontend, que monta as seções a partir deles.
+func TestSystemPromptTemplate(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		short      bool
+		wantPhrase bool
+	}{
+		{name: "short", short: true},
+		{name: "long", short: false, wantPhrase: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := systemPrompt("pt", tt.short)
+			for _, label := range []string{"CORRECTION:", "MEANING:", "EXAMPLE:"} {
+				assert.Contains(t, p, label)
+			}
+			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "PHRASE:"))
+			assert.Contains(t, p, "Brazilian Portuguese")
+		})
+	}
 }

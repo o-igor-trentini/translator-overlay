@@ -56,7 +56,11 @@ func (s Service) Explain(ctx context.Context, word, lang, length string, onText 
 	if s.LLM == nil {
 		return ErrNoLLM
 	}
-	return s.LLM.Stream(ctx, systemPrompt(NormalizeLang(lang), length == "short"), word, onText)
+	lang = NormalizeLang(lang)
+	// O idioma vai também na mensagem do usuário: modelos pequenos (gemma3:4b)
+	// ignoram o do prompt de sistema e respondem em inglês.
+	user := fmt.Sprintf("Word: %s\nAnswer in %s.", word, langNames[lang])
+	return s.LLM.Stream(ctx, systemPrompt(lang, length == "short"), user, onText)
 }
 
 var langNames = map[string]string{"pt": "Brazilian Portuguese", "en": "English"}
@@ -69,21 +73,20 @@ func NormalizeLang(lang string) string {
 	return "pt"
 }
 
+// systemPrompt pede um template de linhas rotuladas. O frontend monta as seções
+// a partir desses rótulos, então mudar um deles exige mudar o index.html junto.
 func systemPrompt(lang string, short bool) string {
-	if short {
-		return fmt.Sprintf(`You help a learner who meets unknown English words in subtitles of films and series.
-Explain the word or expression the user sends in at most 5 short lines: its most common meaning and where it is used (formal, informal, slang), then one natural example sentence.
-Write the explanation in %s, but keep the example sentence in English.
-If the input looks misspelled, say which word you think was meant and explain that one.
-Plain text only, no markdown symbols.`, langNames[lang])
+	meanings, examples, phrases := "1 line, the most common meaning", "1 line", ""
+	if !short {
+		meanings, examples = "1 line per common meaning, most frequent first, at most 4", "2 or 3 lines"
+		phrases = "PHRASE: <common expression or collocation with the word> — <its meaning>   (up to 3 lines; leave them out if there are none)\n"
 	}
 	return fmt.Sprintf(`You help a learner who meets unknown English words in subtitles of films and series.
-Explain the word or expression the user sends. Write the explanation in %s, but keep every example sentence in English.
-Cover, briefly:
-- each common meaning, with its part of speech, most frequent first
-- where each meaning is used: formal, informal, slang, British or American, typical situations
-- 2 or 3 natural example sentences, like dialogue from a series
-- common expressions or collocations with the word, if any
-If the input looks misspelled, say which word you think was meant and explain that one.
-Plain text only, no markdown symbols; use short lines and blank lines between sections.`, langNames[lang])
+Answer about the word or expression the user sends, using only the lines below. Start each line with its label exactly as shown.
+CORRECTION: <the intended word>   (only when the input is misspelled; otherwise leave this line out)
+MEANING: (<part of speech>, <register>) <short meaning>   (%s)
+EXAMPLE: <natural English sentence, like dialogue from a series>   (%s)
+%sWrite the part of speech, the register and every meaning in %s; only example sentences and expressions stay in English.
+Register is formal, neutral, informal or slang, plus British or American when it matters.
+No other text, no markdown symbols.`, meanings, examples, phrases, langNames[lang])
 }

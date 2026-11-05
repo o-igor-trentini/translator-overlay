@@ -37,13 +37,17 @@
   main { flex: 1; overflow-y: auto; overflow-wrap: break-word; padding: var(--space-xs) var(--gutter) var(--space-md); }
   section:empty { display: none; }
   h2 { margin: var(--space-md) 0 var(--space-sm); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  #head { padding-top: var(--space-md); }
+  #head:empty { display: none; }
   .word { font-size: var(--text-lg); font-weight: 600; }
   .phon { margin-left: var(--space-sm); color: var(--muted); }
-  .pos { margin-top: var(--space-sm); font-style: italic; color: var(--muted); }
-  ol { margin: var(--space-2xs) 0; padding-left: var(--space-xl); }
+  /* Resultado: uma lista por seção, um item por linha do template. */
+  .list { margin: 0; padding: 0; list-style: none; }
+  .list > li + li { margin-top: var(--space-xs); }
+  .tag { display: inline-block; margin-right: var(--space-xs); padding: 0 var(--space-xs); border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: var(--leading); color: var(--muted); background: var(--field); }
   .ex { font-style: italic; color: var(--muted); }
-  #explain { white-space: pre-wrap; }
-  .note { color: var(--muted); }
+  .raw { white-space: pre-wrap; }
+  .note { margin: var(--space-sm) 0 0; color: var(--muted); }
 
   /* Rodapé: dicas de teclado à esquerda, ações à direita. Muda de conteúdo na tela de ajustes. */
   footer { display: flex; padding: var(--space-sm) var(--gutter); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); }
@@ -90,6 +94,7 @@
 <body>
 <input id="q" placeholder="Type a word…" autofocus autocomplete="off" spellcheck="false" aria-label="Word to look up">
 <main>
+  <div id="head"></div>
   <section id="dict"></section>
   <section id="explainBox"></section>
 </main>
@@ -141,6 +146,7 @@
   const $ = id => document.getElementById(id);
   const q = $("q"), dict = $("dict"), explainBox = $("explainBox");
   let current = 0, lastWord = "", lang = "pt", features = { dictionary: true, ai: true }, settings = null;
+  let explainText = "", explainDone = false;
 
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
 
@@ -152,8 +158,11 @@
   function lookup(word) {
     lastWord = word;
     current++;
+    $("head").replaceChildren(el("span", "word", word), el("span", "phon"));
     dict.replaceChildren(...(features.dictionary ? [el("p", "note", "Looking up…")] : []));
-    explainBox.replaceChildren(...(features.ai ? [el("h2", "", "Context"), Object.assign(el("div"), { id: "explain" })] : []));
+    explainText = "", explainDone = false;
+    explainBox.replaceChildren(...(features.ai ? [Object.assign(el("div"), { id: "explain" })] : []));
+    if (features.ai) renderExplain();
     wails.Events.Emit("lookup", { id: current, word, lang });
   }
 
@@ -169,30 +178,65 @@
     if (data.id !== current) return;
     if (data.error) return dict.replaceChildren(el("p", "note", "Dictionary unavailable: " + data.error));
     if (!data.entries?.length) return dict.replaceChildren(el("p", "note", "Not found in the dictionary."));
-    const nodes = [el("h2", "", "Dictionary")];
     const e0 = data.entries[0];
-    const head = el("div");
-    head.append(el("span", "word", e0.word), el("span", "phon", e0.phonetic));
-    nodes.push(head);
-    for (const m of data.entries.flatMap(e => e.meanings ?? [])) {
-      nodes.push(el("div", "pos", m.partOfSpeech));
-      const ol = el("ol");
-      for (const d of (m.definitions ?? []).slice(0, 3)) {
-        const li = el("li", "", d.definition);
-        if (d.example) li.append(el("div", "ex", "“" + d.example + "”"));
-        ol.append(li);
-      }
-      nodes.push(ol);
+    $("head").querySelector(".word").textContent = e0.word;
+    $("head").querySelector(".phon").textContent = e0.phonetic;
+    // Até 2 definições por classe e 4 no total: o overlay é para consulta rápida.
+    const senses = data.entries.flatMap(e => e.meanings ?? [])
+      .flatMap(m => (m.definitions ?? []).slice(0, 2).map(d => ({ pos: m.partOfSpeech, ...d }))).slice(0, 4);
+    const ul = el("ul", "list");
+    for (const d of senses) {
+      const li = el("li");
+      li.append(el("span", "tag", d.pos), d.definition);
+      if (d.example) li.append(el("div", "ex", "“" + d.example + "”"));
+      ul.append(li);
     }
-    dict.replaceChildren(...nodes);
+    dict.replaceChildren(el("h2", "", "Dictionary"), ul);
   });
 
+  // Rótulos do template pedido em internal/lookup (systemPrompt), na ordem de exibição.
+  const sections = [["MEANING", "Meaning"], ["EXAMPLE", "Examples"], ["PHRASE", "Phrases"]];
+  const listOf = lis => { const ul = el("ul", "list"); ul.append(...lis); return ul; };
+  const unquote = t => t.replace(/^["“]|["”]$/g, "");
+  const item = {
+    MEANING: t => { const [, tag, rest] = t.match(/^\(([^)]*)\)\s*(.*)/) ?? [, "", t]; const li = el("li"); if (tag) li.append(el("span", "tag", tag)); li.append(rest); return li; },
+    EXAMPLE: t => el("li", "ex", "“" + unquote(t) + "”"),
+    PHRASE: t => { const [p, ...rest] = t.split(/\s+[—–-]\s+/); const li = el("li"); li.append(el("b", "", p), rest.length ? " — " + rest.join(" — ") : ""); return li; },
+  };
+
+  // Remonta tudo a cada pedaço: o texto é curto e a última linha pode chegar pela metade.
+  function renderExplain() {
+    const items = {};
+    let last = null, correction = "";
+    for (const line of explainText.split("\n")) {
+      const m = line.match(/^\s*(CORRECTION|MEANING|EXAMPLE|PHRASE)\s*:\s*(.*)/i);
+      if (m && m[1].toUpperCase() === "CORRECTION") { correction = m[2].trim(); last = null; }
+      else if (m) { last = m[1].toUpperCase(); (items[last] ??= []).push(m[2].trim()); }
+      else if (last && line.trim()) items[last].push(items[last].pop() + " " + line.trim());
+    }
+    const nodes = [];
+    // Modelos pequenos repetem a própria palavra como correção.
+    if (correction && correction.toLowerCase() !== lastWord.toLowerCase()) nodes.push(el("p", "note", "Showing results for “" + correction + "”"));
+    for (const [k, title] of sections) {
+      const list = (items[k] ?? []).filter(Boolean);
+      if (list.length) nodes.push(el("h2", "", title), listOf(list.map(item[k])));
+    }
+    // Modelo que ignorou o template: mostra o texto como veio.
+    if (!items.MEANING && !items.EXAMPLE && !items.PHRASE && explainDone && explainText.trim()) nodes.push(el("p", "raw", explainText.trim()));
+    if (!nodes.length && !explainDone) nodes.push(el("p", "note", "Explaining…"));
+    $("explain").replaceChildren(...nodes);
+  }
   wails.Events.On("explain:chunk", ({ data }) => {
-    if (data.id === current) $("explain").textContent += data.text;
+    if (data.id !== current) return;
+    explainText += data.text;
+    renderExplain();
   });
 
   wails.Events.On("explain:end", ({ data }) => {
-    if (data.id === current && data.error) $("explain").append(el("p", "note", "Explanation failed: " + data.error));
+    if (data.id !== current) return;
+    explainDone = true;
+    renderExplain();
+    if (data.error) $("explain").append(el("p", "note", "Explanation failed: " + data.error));
   });
 
 

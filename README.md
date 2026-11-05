@@ -5,7 +5,7 @@ Overlay estilo Spotlight para consultar palavras desconhecidas enquanto você as
 Aperte o atalho, digite a palavra e veja:
 
 - **Dicionário**: pronúncia, classes gramaticais, definições e exemplos (via [dictionaryapi.dev](https://dictionaryapi.dev)).
-- **Contexto**: uma explicação gerada por IA com os significados mais comuns, onde cada um é usado (formal, gíria, britânico ou americano), frases de exemplo e expressões. A explicação vem em português ou inglês; os exemplos ficam sempre em inglês.
+- **Explicação por IA**: sempre no mesmo formato, com as seções **Meaning** (cada significado com classe gramatical e registro: formal, informal, gíria, britânico ou americano), **Examples** e **Phrases** (expressões comuns). Se a palavra parecer escrita errado, aparece qual foi entendida. A explicação vem em português ou inglês; os exemplos ficam sempre em inglês.
 
 A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem chave de API.
 
@@ -86,7 +86,7 @@ Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou **Settings**), e a
 | Idioma da explicação | português |
 | Fornecedor de IA, modelo, URL do servidor e chave (só aparecem os campos que o fornecedor usa) | Ollama local com `gemma3:4b` |
 
-Pelo menos uma das duas funções (dicionário ou IA) precisa ficar ligada. Uma configuração de IA inválida não impede o app de abrir: a seção Contexto mostra o erro até você corrigir nos ajustes.
+Pelo menos uma das duas funções (dicionário ou IA) precisa ficar ligada. Uma configuração de IA inválida não impede o app de abrir: a explicação mostra o erro até você corrigir nos ajustes.
 
 As configurações ficam em `~/Library/Application Support/translator-overlay/config.json`. O arquivo só pode ser lido pelo seu usuário, porque pode conter a chave de API. Não é preciso editá-lo à mão; ele só serve para backup.
 
@@ -112,7 +112,7 @@ Para usar outro modelo no Ollama, baixe antes (`ollama pull qwen2.5:7b`) e digit
 | `can't reach http://localhost:11434/v1, is the server running?` | O Ollama não está rodando: `brew services start ollama` |
 | `model "..." not found` | O modelo não foi baixado: `ollama pull <modelo>` |
 | O atalho não abre nada | Outro app usa o mesmo atalho; escolha outro nos ajustes. Se o sistema recusar o atalho salvo na inicialização, o app volta para o padrão (`Option+Space`) |
-| `Not found in the dictionary.` | O dicionário só cobre palavras em inglês e não tem gírias ou expressões; a seção Contexto continua funcionando |
+| `Not found in the dictionary.` | O dicionário só cobre palavras em inglês e não tem gírias ou expressões; a explicação por IA continua funcionando |
 
 ## Desenvolvimento
 

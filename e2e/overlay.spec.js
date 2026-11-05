@@ -38,14 +38,43 @@ test("busca mostra dicionário e explicação em streaming", async ({ page }) =>
 
   await fire(page, "dict:result", { id: 1, entries: [entry] });
   await expect(page.locator("#dict")).toContainText("Dictionary");
-  await expect(page.locator("#dict .word")).toHaveText("serendipity");
-  await expect(page.locator("#dict .pos")).toHaveText("noun");
+  await expect(page.locator("#head .word")).toHaveText("serendipity");
+  await expect(page.locator("#head .phon")).toHaveText(entry.phonetic);
+  await expect(page.locator("#dict .tag")).toHaveText("noun");
   await expect(page.locator("#dict li")).toContainText("A happy accident.");
   await expect(page.locator("#dict .ex")).toHaveText("“Pure serendipity.”");
 
-  await fire(page, "explain:chunk", { id: 1, text: "Um feliz " });
-  await fire(page, "explain:chunk", { id: 1, text: "acaso." });
-  await expect(page.locator("#explain")).toHaveText("Um feliz acaso.");
+  await expect(page.locator("#explain")).toHaveText("Explaining…");
+  // Pedaços cortam linhas e rótulos no meio, como no streaming real.
+  for (const text of ["MEAN", "ING: (substantivo, neutro) Um feliz ", "acaso.\nEXAMPLE: \"What ", "serendipity!\"\nPHRASE: by serendipity — por acaso"]) {
+    await fire(page, "explain:chunk", { id: 1, text });
+  }
+  await fire(page, "explain:end", { id: 1 });
+
+  const explain = page.locator("#explain");
+  await expect(explain.locator("h2")).toHaveText(["Meaning", "Examples", "Phrases"]);
+  await expect(explain.locator(".tag")).toHaveText("substantivo, neutro");
+  await expect(explain.locator("li").first()).toHaveText("substantivo, neutroUm feliz acaso.");
+  await expect(explain.locator(".ex")).toHaveText("“What serendipity!”");
+  await expect(explain.locator("li b")).toHaveText("by serendipity");
+});
+
+test("explicação: correção de grafia e texto fora do template", async ({ page }) => {
+  await show(page);
+  await search(page, "serendipty");
+  await fire(page, "explain:chunk", { id: 1, text: "CORRECTION: serendipity\nMEANING: acaso feliz\n" });
+  await expect(page.locator("#explain .note")).toHaveText("Showing results for “serendipity”");
+
+  // Correção igual à palavra buscada é eco do modelo, não aparece.
+  await search(page, "word");
+  await fire(page, "explain:chunk", { id: 2, text: "CORRECTION: Word\nMEANING: palavra" });
+  await expect(page.locator("#explain .note")).toHaveCount(0);
+
+  await search(page, "word");
+  await fire(page, "explain:chunk", { id: 3, text: "Só texto solto." });
+  await expect(page.locator("#explain")).toHaveText("Explaining…");
+  await fire(page, "explain:end", { id: 3 });
+  await expect(page.locator("#explain")).toHaveText("Só texto solto.");
 });
 
 test("respostas de buscas antigas são ignoradas", async ({ page }) => {
@@ -57,7 +86,7 @@ test("respostas de buscas antigas são ignoradas", async ({ page }) => {
   await fire(page, "explain:chunk", { id: 1, text: "stale" });
 
   await expect(page.getByText("Looking up…")).toBeVisible();
-  await expect(page.locator("#explain")).toHaveText("");
+  await expect(page.locator("#explain")).toHaveText("Explaining…");
 });
 
 for (const tt of [
