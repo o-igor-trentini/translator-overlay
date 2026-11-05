@@ -1,8 +1,10 @@
 package bootstrap
 
 import (
-	"fmt"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"translator-overlay/internal/adapters/anthropic"
 	"translator-overlay/internal/adapters/openaicompat"
@@ -10,35 +12,30 @@ import (
 )
 
 func TestNewLLM(t *testing.T) {
-	ok := []struct {
-		ai   config.AI
-		want any
+	tests := []struct {
+		name    string
+		ai      config.AI
+		want    any // nil when an error is expected
+		wantErr bool
 	}{
-		{config.AI{}, &openaicompat.Client{}}, // zero config: local Ollama
-		{config.AI{Provider: "openai", Model: "m", APIKey: "k"}, &openaicompat.Client{}},
-		{config.AI{Provider: "openai-compatible", BaseURL: "http://x/v1", Model: "m"}, &openaicompat.Client{}},
-		{config.AI{Provider: "anthropic", APIKey: "k"}, &anthropic.Client{}},
+		{name: "zero config is local Ollama", ai: config.AI{}, want: &openaicompat.Client{}},
+		{name: "openai", ai: config.AI{Provider: "openai", Model: "m", APIKey: "k"}, want: &openaicompat.Client{}},
+		{name: "openai-compatible", ai: config.AI{Provider: "openai-compatible", BaseURL: "http://x/v1", Model: "m"}, want: &openaicompat.Client{}},
+		{name: "anthropic", ai: config.AI{Provider: "anthropic", APIKey: "k"}, want: &anthropic.Client{}},
+		{name: "openai without key", ai: config.AI{Provider: "openai", Model: "m"}, wantErr: true},
+		{name: "openai-compatible without baseURL", ai: config.AI{Provider: "openai-compatible", Model: "m"}, wantErr: true},
+		{name: "anthropic without key", ai: config.AI{Provider: "anthropic"}, wantErr: true},
+		{name: "unknown provider", ai: config.AI{Provider: "gemini"}, wantErr: true},
 	}
-	for _, tc := range ok {
-		llm, err := NewLLM(tc.ai)
-		if err != nil {
-			t.Fatalf("%+v: %v", tc.ai, err)
-		}
-		if got, want := typeName(llm), typeName(tc.want); got != want {
-			t.Fatalf("%+v: got %s, want %s", tc.ai, got, want)
-		}
-	}
-
-	for _, ai := range []config.AI{
-		{Provider: "openai", Model: "m"},            // no key
-		{Provider: "openai-compatible", Model: "m"}, // no baseURL
-		{Provider: "anthropic"},                     // no key
-		{Provider: "gemini"},                        // unknown
-	} {
-		if _, err := NewLLM(ai); err == nil {
-			t.Fatalf("%+v: want error", ai)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			llm, err := NewLLM(tt.ai)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.IsType(t, tt.want, llm)
+		})
 	}
 }
-
-func typeName(v any) string { return fmt.Sprintf("%T", v) }

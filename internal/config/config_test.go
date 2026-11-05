@@ -2,41 +2,54 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestLoadKeepsDefaults(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("HOME", dir)            // macOS
-	t.Setenv("XDG_CONFIG_HOME", dir) // Linux
-	p, err := Path()
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestLoad(t *testing.T) {
+	saved := Default()
+	saved.Shortcut, saved.Dictionary = "Ctrl+T", false
 
-	c, err := Load()
-	if err != nil || c != Default() {
-		t.Fatalf("no file: got %+v, %v", c, err)
-	}
+	partial := Default()
+	partial.Shortcut = "Ctrl+T"
 
-	c.Shortcut, c.Dictionary = "Ctrl+T", false
-	if err := c.Save(); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, path string) // nil leaves no file
+		want  Config
+	}{
+		{name: "no file returns defaults", want: Default()},
+		{
+			name:  "round trip through Save",
+			setup: func(t *testing.T, _ string) { require.NoError(t, saved.Save()) },
+			want:  saved,
+		},
+		{
+			name: "old file with some fields keeps defaults for the rest",
+			setup: func(t *testing.T, path string) {
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, []byte(`{"shortcut":"Ctrl+T"}`), 0o600))
+			},
+			want: partial,
+		},
 	}
-	got, err := Load()
-	if err != nil || got != c {
-		t.Fatalf("round trip: got %+v, %v", got, err)
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("HOME", dir)            // macOS
+			t.Setenv("XDG_CONFIG_HOME", dir) // Linux
+			path, err := Path()
+			require.NoError(t, err)
+			if tt.setup != nil {
+				tt.setup(t, path)
+			}
 
-	// An old file with only some fields keeps the defaults for the rest.
-	if err := writeRaw(p, `{"shortcut":"Ctrl+T"}`); err != nil {
-		t.Fatal(err)
-	}
-	want := Default()
-	want.Shortcut = "Ctrl+T"
-	if got, err := Load(); err != nil || got != want {
-		t.Fatalf("partial: got %+v, %v", got, err)
+			got, err := Load()
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
 	}
 }
-
-func writeRaw(p, s string) error { return os.WriteFile(p, []byte(s), 0o600) }

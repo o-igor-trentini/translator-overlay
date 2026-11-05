@@ -7,21 +7,25 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStream(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer k" {
-			t.Errorf("path=%s auth=%q", r.URL.Path, r.Header.Get("Authorization"))
-		}
+		assert.Equal(t, "/v1/chat/completions", r.URL.Path)
+		assert.Equal(t, "Bearer k", r.Header.Get("Authorization"))
 		var req struct {
 			Model    string    `json:"model"`
 			Stream   bool      `json:"stream"`
 			Messages []message `json:"messages"`
 		}
 		b, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(b, &req); err != nil || req.Model != "gemma3:4b" || !req.Stream || req.Messages[1].Content != "bloke" {
-			t.Errorf("req=%+v err=%v", req, err)
+		if assert.NoError(t, json.Unmarshal(b, &req)) {
+			assert.Equal(t, "gemma3:4b", req.Model)
+			assert.True(t, req.Stream)
+			assert.Equal(t, "bloke", req.Messages[1].Content)
 		}
 		io.WriteString(w, ": keep-alive\n\n"+
 			`data: {"choices":[{"delta":{"role":"assistant"}}]}`+"\n\n"+
@@ -34,23 +38,45 @@ func TestStream(t *testing.T) {
 
 	var got strings.Builder
 	err := New(srv.URL+"/v1/", "gemma3:4b", "k").Stream(t.Context(), "sys", "bloke", func(s string) { got.WriteString(s) })
-	if err != nil || got.String() != "Hello" {
-		t.Fatalf("got %q, err %v", got.String(), err)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, "Hello", got.String())
 }
 
 func TestStreamErrors(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, `{"error":{"message":"model \"nope\" not found, try pulling it first"}}`, http.StatusNotFound)
-	}))
-	err := New(srv.URL, "nope", "").Stream(t.Context(), "s", "u", func(string) {})
-	if err == nil || !strings.Contains(err.Error(), "ollama pull nope") {
-		t.Fatalf("404: %v", err)
+	tests := []struct {
+		name    string
+		model   string
+		baseURL func(t *testing.T) string
+		wantErr string
+	}{
+		{
+			name:  "model not found suggests ollama pull",
+			model: "nope",
+			baseURL: func(t *testing.T) string {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					http.Error(w, `{"error":{"message":"model \"nope\" not found, try pulling it first"}}`, http.StatusNotFound)
+				}))
+				t.Cleanup(srv.Close)
+				return srv.URL
+			},
+			wantErr: "ollama pull nope",
+		},
+		{
+			name:  "connection refused asks if the server runs",
+			model: "m",
+			baseURL: func(t *testing.T) string {
+				srv := httptest.NewServer(http.NotFoundHandler())
+				srv.Close() // nothing listening any more
+				return srv.URL
+			},
+			wantErr: "is the server running?",
+		},
 	}
-
-	srv.Close() // nothing listening any more
-	err = New(srv.URL, "m", "").Stream(t.Context(), "s", "u", func(string) {})
-	if err == nil || !strings.Contains(err.Error(), "is the server running?") {
-		t.Fatalf("refused: %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := New(tt.baseURL(t), tt.model, "").Stream(t.Context(), "s", "u", func(string) {})
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
 	}
 }

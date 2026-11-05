@@ -4,6 +4,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"translator-overlay/internal/lookup"
 )
 
 func TestLookup(t *testing.T) {
@@ -18,20 +23,31 @@ func TestLookup(t *testing.T) {
 	defer srv.Close()
 	c := Client{BaseURL: srv.URL + "/"}
 
-	entries, err := c.Lookup(t.Context(), "bloke")
-	if err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name string
+		word string
+		want []lookup.Entry
+	}{
+		{
+			name: "found, phonetic taken from phonetics",
+			word: "bloke",
+			want: []lookup.Entry{{
+				Word:     "bloke",
+				Phonetic: "/bləʊk/",
+				Meanings: []lookup.Meaning{{
+					PartOfSpeech: "noun",
+					Definitions:  []lookup.Definition{{Definition: "A man, a fellow.", Example: "He's a nice bloke."}},
+					Synonyms:     []string{"guy"},
+				}},
+			}},
+		},
+		{name: "not found is nil without error", word: "zzzz", want: nil},
 	}
-	if len(entries) != 1 || entries[0].Phonetic != "/bləʊk/" {
-		t.Fatalf("entries = %+v", entries)
-	}
-	m := entries[0].Meanings[0]
-	if m.PartOfSpeech != "noun" || m.Definitions[0].Example != "He's a nice bloke." || m.Synonyms[0] != "guy" {
-		t.Fatalf("meaning = %+v", m)
-	}
-
-	entries, err = c.Lookup(t.Context(), "zzzz")
-	if err != nil || entries != nil {
-		t.Fatalf("not found: entries=%v err=%v", entries, err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := c.Lookup(t.Context(), tt.word)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
 	}
 }
