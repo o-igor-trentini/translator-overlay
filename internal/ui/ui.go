@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -46,6 +46,10 @@ type ExplainChunk struct {
 type ExplainEnd struct {
 	ID    int    `json:"id"`
 	Error string `json:"error,omitempty"` // código, traduzido pelo frontend
+	// NotEnglish: a IA disse que a busca não é inglês, e o frontend mostra só um
+	// aviso. Language é o idioma que ela parece ter, escrito pela IA (pode faltar).
+	NotEnglish bool   `json:"notEnglish,omitempty"`
+	Language   string `json:"language,omitempty"`
 }
 
 // SettingsError leva Code quando o frontend tem uma frase para o erro; senão,
@@ -254,19 +258,34 @@ func (o *overlay) lookup(req LookupRequest) {
 	key := history.ExplainKey(version, lang, cfg.ExplainLength)
 	// Toda busca entra no topo da lista, mesmo antes (ou sem) resultado para guardar.
 	o.saveHistory(log, word, nil)
+	var wg sync.WaitGroup
+	var notEnglish atomic.Bool
 	// O dicionário não tem frases: elas ficam só com a IA.
 	if cfg.Dictionary && !phrase {
 		// A IA só traduz quando a explicação está ligada: desligada, ela pode nem estar rodando.
 		translate := cfg.AIEnabled && svc.LLM != nil && lang != lookup.LangEN
-		go o.define(ctx, log.With("op", "define"), svc, req.ID, word, lang, translate, cached)
+		wg.Go(func() { o.define(ctx, log.With("op", "define"), svc, req.ID, word, lang, translate, cached) })
 	}
 	if cfg.AIEnabled {
 		text := cached.Explain[key]
 		if req.Fresh {
 			text = ""
 		}
-		go o.explain(ctx, log.With("op", "explain", "provider", cfg.AI.Provider), svc, req, word, cfg.ExplainLength, key, text)
+		wg.Go(func() {
+			notEnglish.Store(o.explain(ctx, log.With("op", "explain", "provider", cfg.AI.Provider), svc, req, word, cfg.ExplainLength, key, text))
+		})
 	}
+	// Remove só depois das duas: o define (ou a tradução) ainda pode gravar a
+	// palavra no histórico e trazê-la de volta.
+	go func() {
+		wg.Wait()
+		if !notEnglish.Load() {
+			return
+		}
+		if err := o.history.Remove(word); err != nil {
+			log.Warn("remove from history failed", "err", err)
+		}
+	}()
 }
 
 func (o *overlay) saveHistory(log *slog.Logger, word string, fn func(*history.Entry)) {
@@ -311,7 +330,6 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 	// Tradução guardada de outra regra de Senses não serve: o tamanho não bate.
 	defs := cached.DictTr[lang]
 	if len(defs) != len(senses) {
-		o.emit(evDictResult, res)
 		texts := make([]string, len(senses))
 		for i, s := range senses {
 			texts[i] = s.Definition
@@ -319,29 +337,30 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 		var err error
 		defs, err = svc.Translate(ctx, log.With("op", "translate"), texts, lang)
 		if err != nil {
-			if ctx.Err() == nil {
-				log.Warn("translate definitions failed", "err", err)
+			if ctx.Err() != nil {
+				return
 			}
+			// Sem tradução, as definições em inglês ainda servem.
+			log.Warn("translate definitions failed", "err", err)
+			o.emit(evDictResult, res)
 			return
 		}
 		o.saveHistory(log, word, func(e *history.Entry) { e.DictTr[lang] = defs })
 	}
-	// Cópia: o Emit em inglês acima pode ainda estar usando senses.
-	tr := slices.Clone(senses)
-	for i := range tr {
-		tr[i].Definition = defs[i]
+	for i := range senses {
+		senses[i].Definition = defs[i]
 	}
-	res.Senses = tr
 	o.emit(evDictResult, res)
 }
 
 // explain usa cached quando não está vazio; senão gera e guarda o texto.
-func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word string, length lookup.Length, key, cached string) {
+// Devolve true quando a IA disse que a busca não é inglês.
+func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word string, length lookup.Length, key, cached string) bool {
 	if cached != "" {
 		log.Debug("cache hit")
 		o.emit(evExplainChunk, ExplainChunk{ID: req.ID, Text: cached})
 		o.emit(evExplainEnd, ExplainEnd{ID: req.ID})
-		return
+		return false
 	}
 	var text strings.Builder
 	err := svc.Explain(ctx, log, word, req.Lang, length, func(chunk string) {
@@ -353,11 +372,20 @@ func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Serv
 		log.Error("lookup failed", "err", err)
 		end.Error = friendly(err, aiCodes)
 	}
+	if err == nil {
+		if lang, ok := lookup.NotEnglish(text.String()); ok {
+			log.Info("not english", "not_english", lang)
+			end.NotEnglish, end.Language = true, lang
+			o.emit(evExplainEnd, end)
+			return true
+		}
+	}
 	// Busca cancelada ou com erro não grava texto pela metade.
 	if err == nil && text.Len() > 0 {
 		o.saveHistory(log, word, func(e *history.Entry) { e.Explain[key] = text.String() })
 	}
 	o.emit(evExplainEnd, end)
+	return false
 }
 
 func (o *overlay) registerShortcut(shortcut string) error {

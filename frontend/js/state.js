@@ -5,7 +5,10 @@ export const state = {
   lang: "pt",
   features: { dictionary: true, ai: true },
   recent: [],
+  // A busca só aparece quando tudo o que foi pedido chegou; até lá, o loading.
+  pending: { dict: false, ai: false },
+  dictData: null, // dict:result da busca atual
   explainText: "",
-  explainDone: false,
+  explainEnd: null, // explain:end da busca atual
   canRegen: false, // a explicação atual terminou com texto
 };

@@ -324,15 +324,16 @@ func TestLookupTranslatesDictionary(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default() // explicação em pt
 
-	t.Run("english first, then translated and saved", func(t *testing.T) {
+	t.Run("only the translated result is sent, and saved", func(t *testing.T) {
 		t.Parallel()
 		o, rec := newTestOverlay(t, &fakeDict{entries: bloke}, &fakeLLM{text: "MEANING: cara", translated: "1. Um homem."}, cfg)
 		o.lookup(LookupRequest{ID: 1, Word: "bloke", Lang: lookup.LangPT})
 
-		got := rec.waitFor(t, evDictResult, 2)
-		assert.Equal(t, "A man.", got[0].(DictResult).Senses[0].Definition)
+		got := rec.waitFor(t, evDictResult, 1)
+		rec.waitFor(t, evExplainEnd, 1)
+		require.Len(t, rec.named(evDictResult), 1, "sem a versão em inglês antes")
+		assert.Equal(t, "Um homem.", got[0].(DictResult).Senses[0].Definition)
 		assert.Equal(t, "substantivo", got[0].(DictResult).Senses[0].PartOfSpeech)
-		assert.Equal(t, "Um homem.", got[1].(DictResult).Senses[0].Definition)
 		require.Eventually(t, func() bool {
 			e, _ := o.history.Get("bloke")
 			return len(e.DictTr[lookup.LangPT]) == 1
@@ -362,6 +363,23 @@ func TestLookupTranslatesDictionary(t *testing.T) {
 		assert.Len(t, got, 1)
 		assert.Equal(t, "A man.", got[0].(DictResult).Senses[0].Definition)
 	})
+}
+
+func TestLookupNotEnglish(t *testing.T) {
+	t.Parallel()
+	cfg := config.Default()
+	// O dicionário acha a palavra e grava no histórico; mesmo assim ela sai.
+	o, rec := newTestOverlay(t, &fakeDict{entries: bloke}, &fakeLLM{text: "NOT_ENGLISH: português", translated: "1. Um homem."}, cfg)
+	require.NoError(t, o.history.Update("run", nil))
+
+	o.lookup(LookupRequest{ID: 1, Word: "bloke", Lang: lookup.LangPT})
+	assert.Equal(t, ExplainEnd{ID: 1, NotEnglish: true, Language: "português"}, rec.waitFor(t, evExplainEnd, 1)[0])
+	rec.waitFor(t, evDictResult, 1)
+	require.Eventually(t, func() bool {
+		_, ok := o.history.Get("bloke")
+		return !ok
+	}, time.Second, time.Millisecond, "sai do histórico")
+	assert.Equal(t, []string{"run"}, o.history.Words())
 }
 
 func validSettings() Settings {

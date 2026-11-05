@@ -27,7 +27,7 @@ export function parseExplain(text) {
 
 // Remonta tudo a cada pedaço: o texto é curto e a última linha pode chegar pela metade.
 export function renderExplain() {
-  const { explainText, explainDone, lastWord } = state;
+  const { explainText, lastWord } = state;
   const { correction, note, items } = parseExplain(explainText);
   const nodes = [];
   // Modelos pequenos repetem a própria palavra como correção.
@@ -39,7 +39,6 @@ export function renderExplain() {
     if (list.length) nodes.push(el("h2", "", t(title)), listOf(list.map(item[k])));
   }
   // Modelo que ignorou o template: mostra o texto como veio.
-  if (!items.MEANING && !items.EXAMPLE && !items.PHRASE && explainDone && explainText.trim()) nodes.push(el("p", "raw", explainText.trim()));
-  if (!nodes.length && !explainDone) nodes.push(el("p", "note", t("ai.loading")));
+  if (!items.MEANING && !items.EXAMPLE && !items.PHRASE && explainText.trim()) nodes.push(el("p", "raw", explainText.trim()));
   $("explain").replaceChildren(...nodes);
 }

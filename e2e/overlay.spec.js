@@ -31,27 +31,35 @@ const result = {
   senses: [{ partOfSpeech: "noun", definition: "A happy accident.", example: "Pure serendipity." }],
 };
 
-test("busca mostra dicionário e explicação em streaming", async ({ page }) => {
+const loading = page => page.getByRole("status").filter({ hasText: "Looking up…" });
+const explainEnd = (page, id, text = "", end = {}) =>
+  fire(page, "explain:chunk", { id, text }).then(() => fire(page, "explain:end", { id, ...end }));
+
+test("busca fica em loading até o dicionário e a IA terminarem e mostra tudo de uma vez", async ({ page }) => {
   await show(page);
   await search(page, "serendipity");
 
   expect(await emitted(page, "lookup")).toEqual([{ id: 1, word: "serendipity", lang: "pt" }]);
-  await expect(page.getByText("Looking up…")).toBeVisible();
+  await expect(loading(page)).toBeVisible();
+  await expect(page.locator("#head")).toBeEmpty();
 
   await fire(page, "dict:result", { id: 1, ...result });
-  await expect(page.locator("#dict")).toContainText("Dictionary");
-  await expect(page.locator("#head .word")).toHaveText("serendipity");
-  await expect(page.locator("#head .phon")).toHaveText(result.phonetic);
-  await expect(page.locator("#dict .tag")).toHaveText("noun");
-  await expect(page.locator("#dict li")).toContainText("A happy accident.");
-  await expect(page.locator("#dict .ex")).toHaveText("“Pure serendipity.”");
-
-  await expect(page.locator("#explain")).toHaveText("Explaining…");
-  // Pedaços cortam linhas e rótulos no meio, como no streaming real.
+  // Pedaços cortam linhas e rótulos no meio, como no streaming real; nada aparece até o fim.
   for (const text of ["MEAN", "ING: (substantivo, neutro) Um feliz ", "acaso.\nEXAMPLE: \"What ", "serendipity!\"\nPHRASE: by serendipity — por acaso"]) {
     await fire(page, "explain:chunk", { id: 1, text });
   }
+  await expect(loading(page)).toBeVisible();
+  await expect(page.locator("#dict")).toBeHidden();
+  await expect(page.locator("#explainBox")).toBeHidden();
+
   await fire(page, "explain:end", { id: 1 });
+  await expect(loading(page)).toBeHidden();
+  await expect(page.locator("#head .word")).toHaveText("serendipity");
+  await expect(page.locator("#head .phon")).toHaveText(result.phonetic);
+  await expect(page.locator("#dict")).toContainText("Dictionary");
+  await expect(page.locator("#dict .tag")).toHaveText("noun");
+  await expect(page.locator("#dict li")).toContainText("A happy accident.");
+  await expect(page.locator("#dict .ex")).toHaveText("“Pure serendipity.”");
 
   const explain = page.locator("#explain");
   await expect(explain.locator("h2")).toHaveText(["Meaning", "Examples", "Phrases"]);
@@ -61,34 +69,70 @@ test("busca mostra dicionário e explicação em streaming", async ({ page }) =>
   await expect(explain.locator("li b")).toHaveText("by serendipity");
 });
 
+test("loading espera só o que está ligado", async ({ page }) => {
+  await show(page, { dictionary: false });
+  await search(page, "word");
+  await expect(loading(page)).toBeVisible();
+  await explainEnd(page, 1, "MEANING: palavra");
+  await expect(loading(page)).toBeHidden();
+  await expect(page.locator("#explain")).toContainText("palavra");
+
+  await show(page, { ai: false });
+  await search(page, "word");
+  await expect(loading(page)).toBeVisible();
+  await fire(page, "dict:result", { id: 2, ...result });
+  await expect(loading(page)).toBeHidden();
+  await expect(page.locator("#dict li")).toContainText("A happy accident.");
+});
+
+test("busca que não é inglês mostra só o aviso e sai dos recentes", async ({ page }) => {
+  await show(page, { history: ["run"] });
+  await search(page, "salva");
+  await fire(page, "dict:result", { id: 1, ...result });
+  await explainEnd(page, 1, "NOT_ENGLISH: Portuguese", { notEnglish: true, language: "Portuguese" });
+
+  await expect(loading(page)).toBeHidden();
+  await expect(page.locator("#head")).toHaveText("“salva” isn't English (it looks like Portuguese).");
+  await expect(page.locator("#dict")).toBeHidden();
+  await expect(page.locator("#explainBox")).toBeHidden();
+  await expect(page.locator("footer").getByRole("button", { name: "Regenerate" })).toBeHidden();
+
+  await page.locator("#q").fill("");
+  await expect(page.getByRole("navigation", { name: "Recent words" }).getByRole("button")).toHaveText(["run"]);
+
+  // Sem o idioma, a frase fica sem o parêntese.
+  await page.locator("#q").fill("xyz");
+  await page.locator("#q").press("Enter");
+  await fire(page, "dict:result", { id: 2, senses: [] });
+  await explainEnd(page, 2, "", { notEnglish: true });
+  await expect(page.locator("#head")).toHaveText("“xyz” isn't English.");
+});
+
 test("explicação: correção de grafia e texto fora do template", async ({ page }) => {
-  await show(page);
+  await show(page, { dictionary: false });
   await search(page, "serendipty");
-  await fire(page, "explain:chunk", { id: 1, text: "CORRECTION: serendipity\nMEANING: acaso feliz\n" });
+  await explainEnd(page, 1, "CORRECTION: serendipity\nMEANING: acaso feliz\n");
   await expect(page.locator("#explain .note")).toHaveText("Showing results for “serendipity”");
 
   // Correção igual à palavra buscada é eco do modelo, não aparece.
   await search(page, "word");
-  await fire(page, "explain:chunk", { id: 2, text: "CORRECTION: Word\nMEANING: palavra" });
+  await explainEnd(page, 2, "CORRECTION: Word\nMEANING: palavra");
+  await expect(page.locator("#explain li")).toHaveText("palavra");
   await expect(page.locator("#explain .note")).toHaveCount(0);
 
   await search(page, "word");
-  await fire(page, "explain:chunk", { id: 3, text: "Só texto solto." });
-  await expect(page.locator("#explain")).toHaveText("Explaining…");
-  await fire(page, "explain:end", { id: 3 });
+  await explainEnd(page, 3, "Só texto solto.");
   await expect(page.locator("#explain .raw")).toHaveText("Só texto solto.");
 });
 
 test("frase não vai ao dicionário e mostra a nota da IA", async ({ page }) => {
   await show(page);
   await search(page, "make a decision big");
+  await expect(loading(page)).toBeVisible();
+  await explainEnd(page, 1,
+    "CORRECTION: make a big decision\nNOTE: o adjetivo vem antes do substantivo\nMEANING: (collocation, neutral) tomar uma decisão importante\n");
 
-  await expect(page.getByText("Looking up…")).toHaveCount(0);
   await expect(page.locator("#dict")).toHaveText("The dictionary only has single words; expressions are explained by the AI.");
-  await fire(page, "explain:chunk", {
-    id: 1,
-    text: "CORRECTION: make a big decision\nNOTE: o adjetivo vem antes do substantivo\nMEANING: (collocation, neutral) tomar uma decisão importante\n",
-  });
   await expect(page.locator("#explain .note")).toHaveText(["Showing results for “make a big decision”", "o adjetivo vem antes do substantivo"]);
   await expect(page.locator("#explain li .tag")).toHaveText("collocation, neutral");
 });
@@ -99,23 +143,13 @@ test("respostas de buscas antigas são ignoradas", async ({ page }) => {
   await search(page, "new");
 
   await fire(page, "dict:result", { id: 1, ...result });
-  await fire(page, "explain:chunk", { id: 1, text: "stale" });
+  await explainEnd(page, 1, "MEANING: stale");
+  await expect(loading(page)).toBeVisible();
 
-  await expect(page.getByText("Looking up…")).toBeVisible();
-  await expect(page.locator("#explain")).toHaveText("Explaining…");
-});
-
-test("dicionário: a tradução substitui as definições em inglês", async ({ page }) => {
-  await show(page);
-  await search(page, "serendipity");
-  await fire(page, "dict:result", { id: 1, ...result });
-  await expect(page.locator("#dict li")).toContainText("A happy accident.");
-
-  await fire(page, "dict:result", { id: 1, ...result, senses: [{ ...result.senses[0], partOfSpeech: "substantivo", definition: "Um acaso feliz." }] });
-  await expect(page.locator("#dict .tag")).toHaveText("substantivo");
-  await expect(page.locator("#dict li")).toContainText("Um acaso feliz.");
-  await expect(page.locator("#dict li")).not.toContainText("A happy accident.");
-  await expect(page.locator("#dict .ex")).toHaveText("“Pure serendipity.”");
+  await fire(page, "dict:result", { id: 2, senses: [] });
+  await explainEnd(page, 2, "MEANING: novo");
+  await expect(page.locator("#explain")).toContainText("novo");
+  await expect(page.locator("#explain")).not.toContainText("stale");
 });
 
 for (const tt of [
@@ -123,7 +157,7 @@ for (const tt of [
   { name: "palavra não encontrada", result: { senses: [] }, want: "Not found in the dictionary." },
 ]) {
   test(`dicionário: ${tt.name}`, async ({ page }) => {
-    await show(page);
+    await show(page, { ai: false });
     await search(page, "xyz");
     await fire(page, "dict:result", { id: 1, ...tt.result });
     await expect(page.locator("#dict")).toHaveText(tt.want);
@@ -131,17 +165,17 @@ for (const tt of [
 }
 
 test("falha da explicação mostra aviso amigável e tenta de novo", async ({ page }) => {
-  await show(page);
+  await show(page, { dictionary: false });
   await search(page, "word");
   await fire(page, "explain:end", { id: 1, error: "unavailable" });
   await expect(page.locator("#explain .alert")).toContainText("Couldn't reach the AI.");
-  await expect(page.locator("#explain")).not.toContainText("Explaining…");
 
   await page.locator("#explain .alert").getByRole("button", { name: "Try again" }).click();
   expect(await emitted(page, "lookup")).toEqual([
     { id: 1, word: "word", lang: "pt" },
     { id: 2, word: "word", lang: "pt" },
   ]);
+  await expect(loading(page)).toBeVisible();
   await expect(page.locator("#explain .alert")).toHaveCount(0);
   await expect(page.getByLabel("Word to look up")).toBeFocused();
 });
@@ -164,16 +198,17 @@ test("histórico aparece com o campo vazio e busca a palavra", async ({ page }) 
   expect(await emitted(page, "lookup")).toEqual([{ id: 1, word: "serendipity", lang: "pt" }]);
   await expect(page.getByLabel("Word to look up")).toHaveValue("serendipity");
   await expect(recent.getByRole("button")).toHaveCount(0);
-  await expect(page.locator("#head .word")).toHaveText("serendipity");
+  await expect(loading(page)).toBeVisible();
 });
 
 test("Regenerate fica no rodapé e pede uma explicação nova", async ({ page }) => {
-  await show(page);
+  await show(page, { dictionary: false });
   await search(page, "word");
   const regen = page.locator("footer").getByRole("button", { name: "Regenerate" });
   await fire(page, "explain:chunk", { id: 1, text: "MEANING: palavra" });
   await expect(regen).toBeHidden();
   await fire(page, "explain:end", { id: 1 });
+  await expect(regen).toBeVisible();
   await expect(page.locator("#explain button")).toHaveCount(0);
 
   // Com o campo vazio, a lista do histórico toma o lugar do resultado e o botão some.
@@ -186,7 +221,7 @@ test("Regenerate fica no rodapé e pede uma explicação nova", async ({ page })
     { id: 1, word: "word", lang: "pt" },
     { id: 2, word: "word", lang: "pt", fresh: true },
   ]);
-  await expect(page.locator("#explain")).toHaveText("Explaining…");
+  await expect(loading(page)).toBeVisible();
   await expect(regen).toBeHidden();
 });
 
@@ -355,7 +390,8 @@ test("interface em português", async ({ page }) => {
   await expect(page.getByLabel("Palavra para buscar")).toHaveAttribute("placeholder", "Digite uma palavra…");
   await expect(page.locator("html")).toHaveAttribute("lang", "pt");
   await search(page, "word");
-  await expect(page.locator("#explain")).toHaveText("Explicando…");
+  await expect(page.getByRole("status").filter({ hasText: "Buscando…" })).toBeVisible();
+  await fire(page, "dict:result", { id: 1, senses: [] });
   await fire(page, "explain:end", { id: 1, error: "auth" });
   await expect(page.locator("#explain .alert")).toContainText("A IA recusou a chave de API.");
   await expect(page.getByRole("button", { name: "Tentar de novo" })).toBeVisible();

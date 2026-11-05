@@ -55,6 +55,34 @@ func TestUpdateKeepsCachedData(t *testing.T) {
 	assert.Equal(t, map[string]string{"1/pt/long": "correr"}, before.Explain, "cópia de Get não muda depois")
 }
 
+func TestRemove(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		remove string
+		want   []string
+	}{
+		{name: "removes ignoring case", remove: "BOM DIA", want: []string{"run"}},
+		{name: "missing word changes nothing", remove: "other", want: []string{"bom dia", "run"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "history.json")
+			s, err := Load(path, 10)
+			require.NoError(t, err)
+			require.NoError(t, s.Update("run", nil))
+			require.NoError(t, s.Update("bom dia", nil))
+
+			require.NoError(t, s.Remove(tt.remove))
+			assert.Equal(t, tt.want, s.Words())
+			reloaded, err := Load(path, 10)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, reloaded.Words(), "gravado no arquivo")
+		})
+	}
+}
+
 func TestLoad(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
