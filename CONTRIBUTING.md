@@ -5,10 +5,14 @@ Como o projeto é organizado e as regras para mudar o código. Instalação e us
 ## Comandos
 
 ```sh
-scripts/run.sh     # sobe o Ollama, compila e roda o overlay
-go test ./...
-go vet ./...
+make            # lista os alvos
+make run        # sobe o Ollama, compila e roda o overlay
+make test       # todos os testes
+make test-go    # go vet + go test
+make test-e2e   # testes da interface (Playwright)
 ```
+
+Os testes em `e2e/` abrem o `frontend/index.html` no Chromium com um `/wails/runtime.js` falso (`e2e/wails-runtime.js`). O teste simula o Go disparando eventos com `window.__wails.fire` e confere o que a UI emitiu em `window.__wails.emitted`. Não precisam do app, do Wails nem do Ollama.
 
 ## Arquitetura
 
@@ -25,7 +29,8 @@ internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS
 internal/config/                   leitura e gravação do config.json
 internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
 frontend/index.html                interface (HTML/JS puro, sem build)
-scripts/                           scripts auxiliares de desenvolvimento
+Makefile, make/                    alvos de desenvolvimento, um arquivo por área
+e2e/                               testes da interface com Playwright
 ```
 
 Para adicionar um fornecedor de IA, crie um adapter que implemente `lookup.LLM`:

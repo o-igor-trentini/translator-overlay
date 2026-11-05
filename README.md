@@ -45,7 +45,7 @@ A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem cha
 
    O app não abre janela nem aparece no Dock: ele fica esperando o atalho. Para encerrar, use `Ctrl+C` no terminal.
 
-   Atalho para o dia a dia: `scripts/run.sh` sobe o Ollama se ele estiver parado, baixa o modelo se faltar, compila e roda. Para outro modelo, passe o nome: `scripts/run.sh qwen2.5:7b`.
+   Atalho para o dia a dia: `make run` sobe o Ollama se ele estiver parado, baixa o modelo se faltar, compila e roda. Para outro modelo, passe o nome: `make run MODEL=qwen2.5:7b`.
 
 ## Uso
 
