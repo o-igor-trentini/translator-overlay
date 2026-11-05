@@ -61,9 +61,9 @@ func TestLookupErrors(t *testing.T) {
 		wantErr   error
 		wantCalls int32
 	}{
-		{name: "502 then 200 retries once", statuses: []int{502, 200}, wantCalls: 2},
-		{name: "502 twice gives up", statuses: []int{502, 502}, wantErr: lookup.ErrUnavailable, wantCalls: 2},
-		{name: "429 does not retry", statuses: []int{429}, wantErr: lookup.ErrRateLimited, wantCalls: 1},
+		{name: "502 then 200 retries once", statuses: []int{http.StatusBadGateway, http.StatusOK}, wantCalls: 2},
+		{name: "502 twice gives up", statuses: []int{http.StatusBadGateway, http.StatusBadGateway}, wantErr: lookup.ErrUnavailable, wantCalls: 2},
+		{name: "429 does not retry", statuses: []int{http.StatusTooManyRequests}, wantErr: lookup.ErrRateLimited, wantCalls: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

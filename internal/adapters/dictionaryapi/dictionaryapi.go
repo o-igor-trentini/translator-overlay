@@ -35,7 +35,7 @@ type wireEntry struct {
 func (c Client) Lookup(ctx context.Context, word string) ([]lookup.Entry, error) {
 	resp, err := c.get(ctx, word)
 	// O dictionaryapi.dev devolve 502 de vez em quando e acerta na tentativa seguinte.
-	if err == nil && resp.StatusCode >= 500 {
+	if err == nil && resp.StatusCode >= http.StatusInternalServerError {
 		resp.Body.Close()
 		select {
 		case <-ctx.Done():
@@ -57,7 +57,7 @@ func (c Client) Lookup(ctx context.Context, word string) ([]lookup.Entry, error)
 		return nil, nil
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return nil, fmt.Errorf("dictionary: %w", lookup.ErrRateLimited)
-	case resp.StatusCode >= 500:
+	case resp.StatusCode >= http.StatusInternalServerError:
 		return nil, fmt.Errorf("dictionary: %w: %s", lookup.ErrUnavailable, resp.Status)
 	default:
 		return nil, fmt.Errorf("dictionary: %s", resp.Status)

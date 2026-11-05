@@ -109,7 +109,7 @@ func statusKind(code int) error {
 		return lookup.ErrAuth
 	case code == http.StatusTooManyRequests:
 		return lookup.ErrRateLimited
-	case code >= 500:
+	case code >= http.StatusInternalServerError:
 		return lookup.ErrUnavailable
 	}
 	return nil

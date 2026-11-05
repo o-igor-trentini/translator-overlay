@@ -52,7 +52,7 @@ func (c *Client) Stream(ctx context.Context, system, user string, onText func(st
 		return fmt.Errorf("anthropic: %w: %w", lookup.ErrModelNotFound, err)
 	case apiErr.StatusCode == http.StatusTooManyRequests:
 		return fmt.Errorf("anthropic: %w: %w", lookup.ErrRateLimited, err)
-	case apiErr.StatusCode >= 500: // inclui 529, API sobrecarregada
+	case apiErr.StatusCode >= http.StatusInternalServerError: // inclui 529, API sobrecarregada
 		return fmt.Errorf("anthropic: %w: %w", lookup.ErrUnavailable, err)
 	}
 	return err
