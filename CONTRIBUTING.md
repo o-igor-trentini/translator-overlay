@@ -63,7 +63,7 @@ As saídas de log ficam em `internal/bootstrap/logger.go`: hoje só stdout. Para
 
 ### Formatação
 
-Vale para Go e JS. O objetivo é separar o código em blocos que se leem de uma vez. O `make fmt` aplica e o `make test` cobra: no Go, com `gofmt` e o linter `wsl`; no JS, com Prettier (`e2e/.prettierrc.json`: aspas simples, indentação de 2 espaços) e a regra de espaçamento do ESLint (`e2e/eslint.config.js`). As ferramentas do JS ficam no `e2e/` porque é o único lugar com npm.
+Vale para Go e JS. O objetivo é separar o código em blocos que se leem de uma vez. O `make fmt` aplica e o `make test` cobra: no Go, com `gofmt` e o linter `wsl`; no JS, com Prettier (`e2e/.prettierrc.json`: aspas simples, indentação de 2 espaços) e o ESLint (`e2e/eslint.config.js`: regras recomendadas mais a de espaçamento). As ferramentas do JS ficam no `e2e/` porque é o único lugar com npm.
 
 - Linha em branco antes e depois de cada bloco (`if`, `for`, `switch`, `select`, função anônima de várias linhas), salvo quando ele abre ou fecha o escopo.
 - Declarações seguidas ficam juntas, sem linha em branco entre elas, e separadas do resto por uma linha em branco.

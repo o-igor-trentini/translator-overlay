@@ -11,7 +11,7 @@ const sections = [
 const unquote = t => t.replace(/^["“]|["”]$/g, '');
 const item = {
   MEANING: t => {
-    const [, tag, rest] = t.match(/^\(([^)]*)\)\s*(.*)/) ?? [, '', t];
+    const [, tag = '', rest = t] = t.match(/^\(([^)]*)\)\s*(.*)/) ?? [];
     const li = el('li');
 
     if (tag) li.append(el('span', 'tag', tag));
