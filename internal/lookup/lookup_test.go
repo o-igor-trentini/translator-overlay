@@ -27,18 +27,18 @@ func TestExplain(t *testing.T) {
 	tests := []struct {
 		name       string
 		llm        *fakeLLM // nil: no AI configured
-		lang       string
-		length     string
+		lang       Lang
+		length     Length
 		wantErr    error
 		wantPrompt string
 		word       string // vazio: "word"
 	}{
-		{name: "nil LLM asks to configure AI", length: "long", wantErr: ErrNoLLM},
-		{name: "long", llm: &fakeLLM{}, lang: "pt", length: "long", wantPrompt: systemPrompt("pt", false)},
-		{name: "short", llm: &fakeLLM{}, lang: "pt", length: "short", wantPrompt: systemPrompt("pt", true)},
-		{name: "unknown length is long", llm: &fakeLLM{}, lang: "en", length: "huge", wantPrompt: systemPrompt("en", false)},
-		{name: "unknown lang falls back to pt", llm: &fakeLLM{}, lang: "xx", length: "short", wantPrompt: systemPrompt("pt", true)},
-		{name: "phrase", llm: &fakeLLM{}, word: "break a leg", lang: "en", length: "long", wantPrompt: phrasePrompt("en", false)},
+		{name: "nil LLM asks to configure AI", length: LengthLong, wantErr: ErrNoLLM},
+		{name: "long", llm: &fakeLLM{}, lang: LangPT, length: LengthLong, wantPrompt: systemPrompt(LangPT, false)},
+		{name: "short", llm: &fakeLLM{}, lang: LangPT, length: LengthShort, wantPrompt: systemPrompt(LangPT, true)},
+		{name: "unknown length is long", llm: &fakeLLM{}, lang: LangEN, length: "huge", wantPrompt: systemPrompt(LangEN, false)},
+		{name: "unknown lang falls back to pt", llm: &fakeLLM{}, lang: "xx", length: LengthShort, wantPrompt: systemPrompt(LangPT, true)},
+		{name: "phrase", llm: &fakeLLM{}, word: "break a leg", lang: LangEN, length: LengthLong, wantPrompt: phrasePrompt(LangEN, false)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,7 +61,7 @@ func TestExplain(t *testing.T) {
 			var rec map[string]any
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &rec))
 			assert.Equal(t, "t1", rec["trace_id"], "atributos de cima chegam ao LLM")
-			assert.Equal(t, NormalizeLang(tt.lang), rec["lang"])
+			assert.Equal(t, string(NormalizeLang(tt.lang)), rec["lang"])
 			assert.Equal(t, tt.wantPrompt, tt.llm.system)
 			assert.Equal(t, label+": "+word+"\nAnswer in "+langNames[NormalizeLang(tt.lang)]+".", tt.llm.user)
 		})
@@ -84,7 +84,7 @@ func TestSystemPromptTemplate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			p := systemPrompt("pt", tt.short)
+			p := systemPrompt(LangPT, tt.short)
 			for _, label := range []string{"CORRECTION:", "MEANING:", "EXAMPLE:"} {
 				assert.Contains(t, p, label)
 			}
@@ -133,7 +133,7 @@ func TestPhrasePromptTemplate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			p := phrasePrompt("pt", tt.short)
+			p := phrasePrompt(LangPT, tt.short)
 			for _, label := range []string{"CORRECTION:", "NOTE:", "MEANING:", "EXAMPLE:"} {
 				assert.Contains(t, p, label)
 			}
@@ -143,4 +143,20 @@ func TestPhrasePromptTemplate(t *testing.T) {
 			assert.NotContains(t, sample, "CORRECTION:", "resposta modelo sem correção")
 		})
 	}
+}
+
+type fakeDict struct{ word string }
+
+func (f *fakeDict) Lookup(_ context.Context, _ *slog.Logger, word string) ([]Entry, error) {
+	f.word = word
+	return []Entry{{Word: word}}, nil
+}
+
+func TestDefine(t *testing.T) {
+	t.Parallel()
+	dict := &fakeDict{}
+	got, err := Service{Dict: dict}.Define(t.Context(), slog.New(slog.DiscardHandler), "bloke")
+	require.NoError(t, err)
+	assert.Equal(t, "bloke", dict.word)
+	assert.Equal(t, []Entry{{Word: "bloke"}}, got)
 }

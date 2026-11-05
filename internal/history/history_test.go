@@ -43,10 +43,10 @@ func TestUpdateKeepsCachedData(t *testing.T) {
 	require.NoError(t, err)
 	dict := []lookup.Entry{{Word: "run"}}
 	require.NoError(t, s.Update("run", func(e *Entry) { e.Dict = dict }))
-	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("1", "pt", "long")] = "correr" }))
+	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("1", lookup.LangPT, lookup.LengthLong)] = "correr" }))
 
 	before, _ := s.Get("RUN")
-	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("1", "en", "short")] = "to move fast" }))
+	require.NoError(t, s.Update("run", func(e *Entry) { e.Explain[ExplainKey("1", lookup.LangEN, lookup.LengthShort)] = "to move fast" }))
 
 	got, ok := s.Get("Run")
 	require.True(t, ok)

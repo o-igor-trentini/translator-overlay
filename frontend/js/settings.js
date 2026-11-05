@@ -1,4 +1,5 @@
 import * as wails from "/wails/runtime.js";
+import { ev } from "./events.js";
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { applyShown, renderRecent } from "./lookup.js";
@@ -9,13 +10,17 @@ export const form = $("settings");
 const err = $("settingsErr");
 let settings = null;
 
-// baseURL null esconde o campo; key diz se a chave é pedida.
-// Valores com "set." são chaves de tradução; os outros aparecem como estão.
+// O macOS 27 usa este atalho para a Siri, e o Wails não consegue registrá-lo.
+const siriShortcut = "Cmd+Shift+Space";
+
+// Chaves iguais às de config.Provider no Go. baseURL false esconde o campo; key
+// null esconde a chave, senão diz se ela é pedida. Modelo e URL padrão vêm do Go
+// (settings.defaults); sem padrão, o campo é obrigatório.
 const providers = {
-  ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1", key: null, hint: "set.hint.ollama" },
-  "openai-compatible": { model: "set.required", baseURL: "set.requiredURL", key: "set.optional", hint: "set.hint.openaiCompatible" },
-  openai: { model: "set.required", baseURL: "https://api.openai.com/v1", key: "set.required", hint: "set.hint.paid" },
-  anthropic: { model: "claude-haiku-5-5", baseURL: null, key: "set.required", hint: "set.hint.paid" },
+  ollama: { baseURL: true, key: null, hint: "set.hint.ollama" },
+  "openai-compatible": { baseURL: true, key: "set.optional", hint: "set.hint.openaiCompatible" },
+  openai: { baseURL: true, key: "set.required", hint: "set.hint.paid" },
+  anthropic: { baseURL: false, key: "set.required", hint: "set.hint.paid" },
 };
 
 export function showSettings(on) {
@@ -24,16 +29,15 @@ export function showSettings(on) {
   if (on) {
     err.textContent = "";
     Object.assign($("sClearHistory"), { textContent: t("set.clear"), disabled: false });
-    wails.Events.Emit("settings:get");
+    wails.Events.Emit(ev.settingsGet);
   } else $("q").focus();
 }
 
 function providerHints() {
-  const p = providers[$("sProvider").value];
-  const tr = v => v?.startsWith("set.") ? t(v) : v ?? "";
-  $("sModel").placeholder = tr(p.model);
-  $("sBaseURL").placeholder = tr(p.baseURL);
-  $("sAPIKey").placeholder = tr(p.key);
+  const name = $("sProvider").value, p = providers[name], def = settings?.defaults?.[name] ?? {};
+  $("sModel").placeholder = def.model ?? t("set.required");
+  $("sBaseURL").placeholder = def.baseURL ?? t("set.requiredURL");
+  $("sAPIKey").placeholder = p.key ? t(p.key) : "";
   $("rowBaseURL").hidden = !p.baseURL;
   $("rowAPIKey").hidden = !p.key;
   $("providerHint").textContent = t(p.hint);
@@ -41,13 +45,13 @@ function providerHints() {
 
 const aiToggled = () => { $("aiOpts").disabled = $("aiGroup").disabled = !$("sAI").checked; };
 
-wails.Events.On("settings", ({ data }) => {
+wails.Events.On(ev.settings, ({ data }) => {
   settings = data;
   const c = data.config;
   $("sShortcut").value = c.shortcut;
   $("sAutostart").checked = data.autostart;
-  $("sHistory").value = c.historySize || 10;
-  $("sLogLevel").value = c.logLevel || "INFO";
+  $("sHistory").value = c.historySize;
+  $("sLogLevel").value = c.logLevel;
   $("sDictionary").checked = c.dictionary;
   $("sAI").checked = c.aiEnabled;
   form.elements.explainLength.value = c.explainLength;
@@ -61,13 +65,13 @@ wails.Events.On("settings", ({ data }) => {
   aiToggled();
 });
 // O Go manda um código; erro sem código traz o texto técnico em detail.
-wails.Events.On("settings:error", ({ data }) => {
+wails.Events.On(ev.settingsError, ({ data }) => {
   err.textContent = data.code ? t("set.err." + data.code) : t("set.err.failed", { detail: data.detail });
 });
-wails.Events.On("settings:saved", ({ data }) => { applyShown(data); showSettings(false); });
+wails.Events.On(ev.settingsSaved, ({ data }) => { applyShown(data); showSettings(false); });
 
-$("sClearHistory").addEventListener("click", () => wails.Events.Emit("history:clear"));
-wails.Events.On("history:cleared", () => {
+$("sClearHistory").addEventListener("click", () => wails.Events.Emit(ev.historyClear));
+wails.Events.On(ev.historyCleared, () => {
   state.recent = [];
   renderRecent();
   $("sClearHistory").textContent = t("set.cleared");
@@ -82,8 +86,8 @@ $("sCancel").addEventListener("click", () => showSettings(false));
 form.addEventListener("submit", e => {
   e.preventDefault();
   err.textContent = "";
-  if ($("sShortcut").value === "Cmd+Shift+Space") return err.textContent = t("set.siri");
-  wails.Events.Emit("settings:save", {
+  if ($("sShortcut").value === siriShortcut) return err.textContent = t("set.siri");
+  wails.Events.Emit(ev.settingsSave, {
     autostart: $("sAutostart").checked,
     config: {
       ...settings.config,
@@ -115,5 +119,5 @@ $("sShortcut").addEventListener("keydown", e => {
   e.stopPropagation();
   if (!key || !mods.length) return;
   $("sShortcut").value = [...mods, key].join("+");
-  err.textContent = $("sShortcut").value === "Cmd+Shift+Space" ? t("set.siri") : "";
+  err.textContent = $("sShortcut").value === siriShortcut ? t("set.siri") : "";
 });

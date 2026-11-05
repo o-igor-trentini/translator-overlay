@@ -41,6 +41,22 @@ type LLM interface {
 	Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error
 }
 
+// Lang é o idioma da explicação e da interface.
+type Lang string
+
+const (
+	LangPT Lang = "pt"
+	LangEN Lang = "en"
+)
+
+// Length é o tamanho da explicação da IA.
+type Length string
+
+const (
+	LengthShort Length = "short" // só o significado principal
+	LengthLong  Length = "long"
+)
+
 type Service struct {
 	Dict Dictionary
 	LLM  LLM
@@ -62,18 +78,18 @@ var (
 	ErrModelNotFound = errors.New("model not found")
 )
 
-// Explain streams an explanation of word written in lang ("pt" or "en");
-// length "short" asks for just the main meaning.
-func (s Service) Explain(ctx context.Context, log *slog.Logger, word, lang, length string, onText func(string)) error {
+// Explain streams an explanation of word written in lang.
+func (s Service) Explain(ctx context.Context, log *slog.Logger, word string, lang Lang, length Length, onText func(string)) error {
 	if s.LLM == nil {
 		return ErrNoLLM
 	}
 	lang = NormalizeLang(lang)
 	phrase := IsPhrase(word)
 	log = log.With("lang", lang, "length", length, "phrase", phrase)
-	prompt, label := systemPrompt(lang, length == "short"), "Word"
+	short := length == LengthShort
+	prompt, label := systemPrompt(lang, short), "Word"
 	if phrase {
-		prompt, label = phrasePrompt(lang, length == "short"), "Expression"
+		prompt, label = phrasePrompt(lang, short), "Expression"
 	}
 	// O idioma vai também na mensagem do usuário: modelos pequenos (gemma3:4b)
 	// ignoram o do prompt de sistema e respondem em inglês.
@@ -85,7 +101,7 @@ func (s Service) Explain(ctx context.Context, log *slog.Logger, word, lang, leng
 // "well-known" e "don't" continuam palavra. O frontend usa a mesma regra (lookup.js).
 func IsPhrase(s string) bool { return strings.ContainsFunc(strings.TrimSpace(s), unicode.IsSpace) }
 
-var langNames = map[string]string{"pt": "Brazilian Portuguese", "en": "English"}
+var langNames = map[Lang]string{LangPT: "Brazilian Portuguese", LangEN: "English"}
 
 // PromptVersion muda junto com o prompt, para o histórico não servir
 // explicações geradas pelo prompt antigo.
@@ -98,28 +114,28 @@ const PhrasePromptVersion = "p1"
 // Resposta modelo no idioma pedido: sem ela, modelos pequenos (gemma3:4b)
 // respondem em inglês e variam maiúsculas e aspas. As linhas extras só entram
 // na explicação longa.
-var examples = map[string]struct{ short, long string }{
-	"pt": {
+var examples = map[Lang]struct{ short, long string }{
+	LangPT: {
 		short: "MEANING: (substantivo, informal, britânico) cara, sujeito\nEXAMPLE: That bloke over there owes me twenty quid.\nEXAMPLE: He's a decent bloke, you'll like him.",
 		long:  "\nEXAMPLE: Some bloke at the pub told me about it.\nPHRASE: a good bloke — um cara gente boa",
 	},
-	"en": {
+	LangEN: {
 		short: "MEANING: (noun, informal, british) a man, a guy\nEXAMPLE: That bloke over there owes me twenty quid.\nEXAMPLE: He's a decent bloke, you'll like him.",
 		long:  "\nEXAMPLE: Some bloke at the pub told me about it.\nPHRASE: a good bloke — a nice, decent man",
 	},
 }
 
-// NormalizeLang returns lang if supported, else the default "pt".
-func NormalizeLang(lang string) string {
+// NormalizeLang returns lang if supported, else LangPT.
+func NormalizeLang(lang Lang) Lang {
 	if _, ok := langNames[lang]; ok {
 		return lang
 	}
-	return "pt"
+	return LangPT
 }
 
 // systemPrompt pede um template de linhas rotuladas. O frontend monta as seções
 // a partir desses rótulos, então mudar um deles exige mudar o index.html junto.
-func systemPrompt(lang string, short bool) string {
+func systemPrompt(lang Lang, short bool) string {
 	meanings, exampleLines, phrases := "1 line, the most common meaning", "2 lines", ""
 	sample := examples[lang].short
 	if !short {
@@ -140,12 +156,12 @@ Example answer for the word "bloke":
 %s`, meanings, exampleLines, phrases, langNames[lang], sample)
 }
 
-var phraseExamples = map[string]struct{ short, long string }{
-	"pt": {
+var phraseExamples = map[Lang]struct{ short, long string }{
+	LangPT: {
 		short: "MEANING: (expressão idiomática, informal) boa sorte, dito antes de uma apresentação\nEXAMPLE: Big night tonight, break a leg!\nEXAMPLE: She told me to break a leg before the audition.",
 		long:  "\nMEANING: (expressão idiomática, informal) desejo de sucesso em qualquer desafio\nEXAMPLE: Break a leg out there, you've got this.\nPHRASE: knock 'em dead — arrase, faça sucesso",
 	},
-	"en": {
+	LangEN: {
 		short: "MEANING: (idiom, informal) good luck, said before a performance\nEXAMPLE: Big night tonight, break a leg!\nEXAMPLE: She told me to break a leg before the audition.",
 		long:  "\nMEANING: (idiom, informal) a wish for success in any challenge\nEXAMPLE: Break a leg out there, you've got this.\nPHRASE: knock 'em dead — do brilliantly, impress everyone",
 	},
@@ -154,7 +170,7 @@ var phraseExamples = map[string]struct{ short, long string }{
 // phrasePrompt usa os mesmos rótulos do systemPrompt, mais NOTE, para o
 // frontend montar a resposta igual. Exemplos-modelo sem CORRECTION/NOTE: com
 // eles, modelos pequenos passam a "corrigir" toda frase.
-func phrasePrompt(lang string, short bool) string {
+func phrasePrompt(lang Lang, short bool) string {
 	meanings, exampleLines, phrases := "1 line, the main meaning", "2 lines", ""
 	sample := phraseExamples[lang].short
 	if !short {

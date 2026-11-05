@@ -215,6 +215,12 @@ const settings = {
     uiLang: "en",
     ai: { provider: "ollama", model: "gemma3:4b", baseURL: "", apiKey: "" },
   },
+  // Como o Go manda (config.ProviderDefaults, campos vazios omitidos).
+  defaults: {
+    ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1" },
+    openai: { baseURL: "https://api.openai.com/v1" },
+    anthropic: { model: "claude-haiku-5-5" },
+  },
 };
 
 async function openSettings(page) {
@@ -311,17 +317,21 @@ test("ajustes: IA desligada desativa as opções de IA", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Long" })).toBeDisabled();
 });
 
+// Placeholder vem de settings.defaults; sem padrão, o campo aparece como obrigatório.
 for (const tt of [
-  { provider: "ollama", baseURL: true, apiKey: false },
-  { provider: "openai-compatible", baseURL: true, apiKey: true },
-  { provider: "openai", baseURL: true, apiKey: true },
-  { provider: "anthropic", baseURL: false, apiKey: true },
+  { provider: "ollama", baseURL: "http://localhost:11434/v1", apiKey: null, model: "gemma3:4b" },
+  { provider: "openai-compatible", baseURL: "required, e.g. http://localhost:1234/v1", apiKey: "optional", model: "required" },
+  { provider: "openai", baseURL: "https://api.openai.com/v1", apiKey: "required", model: "required" },
+  { provider: "anthropic", baseURL: null, apiKey: "required", model: "claude-haiku-5-5" },
 ]) {
   test(`ajustes: campos visíveis para ${tt.provider}`, async ({ page }) => {
     await openSettings(page);
     await page.getByLabel("Provider").selectOption(tt.provider);
-    await expect(page.getByLabel("Server URL")).toBeVisible({ visible: tt.baseURL });
-    await expect(page.getByLabel("API key")).toBeVisible({ visible: tt.apiKey });
+    await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", tt.model);
+    await expect(page.getByLabel("Server URL")).toBeVisible({ visible: !!tt.baseURL });
+    if (tt.baseURL) await expect(page.getByLabel("Server URL")).toHaveAttribute("placeholder", tt.baseURL);
+    await expect(page.getByLabel("API key")).toBeVisible({ visible: !!tt.apiKey });
+    if (tt.apiKey) await expect(page.getByLabel("API key")).toHaveAttribute("placeholder", tt.apiKey);
   });
 }
 

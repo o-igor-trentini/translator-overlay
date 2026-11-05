@@ -1,4 +1,5 @@
 import * as wails from "/wails/runtime.js";
+import { ev } from "./events.js";
 import { $, el, listOf } from "./dom.js";
 import { state } from "./state.js";
 import { renderExplain } from "./explain.js";
@@ -45,7 +46,7 @@ function lookup(word, fresh = false) {
   state.explainText = "", state.explainDone = false;
   explainBox.replaceChildren(...(state.features.ai ? [Object.assign(el("div"), { id: "explain" })] : []));
   if (state.features.ai) renderExplain();
-  wails.Events.Emit("lookup", { id, word, lang: state.lang, ...(fresh && { fresh }) });
+  wails.Events.Emit(ev.lookup, { id, word, lang: state.lang, ...(fresh && { fresh }) });
 }
 
 export function applyShown(s) {
@@ -56,7 +57,7 @@ export function applyShown(s) {
   renderRecent();
 }
 
-wails.Events.On("dict:result", ({ data }) => {
+wails.Events.On(ev.dictResult, ({ data }) => {
   if (data.id !== state.current) return;
   if (data.error) return dict.replaceChildren(el("h2", "", t("dict.title")), alertBox(t("dict.err." + data.error)));
   if (!data.senses?.length) return dict.replaceChildren(el("p", "note", t("dict.notFound")));
@@ -72,13 +73,13 @@ wails.Events.On("dict:result", ({ data }) => {
   dict.replaceChildren(el("h2", "", t("dict.title")), ul);
 });
 
-wails.Events.On("explain:chunk", ({ data }) => {
+wails.Events.On(ev.explainChunk, ({ data }) => {
   if (data.id !== state.current) return;
   state.explainText += data.text;
   renderExplain();
 });
 
-wails.Events.On("explain:end", ({ data }) => {
+wails.Events.On(ev.explainEnd, ({ data }) => {
   if (data.id !== state.current) return;
   state.explainDone = true;
   renderExplain();

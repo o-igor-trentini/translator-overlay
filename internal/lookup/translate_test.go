@@ -65,10 +65,14 @@ func TestSenses(t *testing.T) {
 
 func TestPartOfSpeech(t *testing.T) {
 	t.Parallel()
-	tests := []struct{ name, pos, lang, want string }{
-		{name: "pt known", pos: "noun", lang: "pt", want: "substantivo"},
-		{name: "pt unknown stays", pos: "suffix", lang: "pt", want: "suffix"},
-		{name: "en unchanged", pos: "noun", lang: "en", want: "noun"},
+	tests := []struct {
+		name, pos string
+		lang      Lang
+		want      string
+	}{
+		{name: "pt known", pos: "noun", lang: LangPT, want: "substantivo"},
+		{name: "pt unknown stays", pos: "suffix", lang: LangPT, want: "suffix"},
+		{name: "en unchanged", pos: "noun", lang: LangEN, want: "noun"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -100,7 +104,7 @@ func TestTranslate(t *testing.T) {
 			if tt.llm != nil {
 				svc.LLM = tt.llm
 			}
-			got, err := svc.Translate(t.Context(), slog.New(slog.DiscardHandler), []string{"a man", "a guy"}, "pt")
+			got, err := svc.Translate(t.Context(), slog.New(slog.DiscardHandler), []string{"a man", "a guy"}, LangPT)
 			require.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.want, got)
 			if tt.llm != nil {

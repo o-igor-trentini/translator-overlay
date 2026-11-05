@@ -36,8 +36,8 @@ func Senses(entries []Entry) []Sense {
 
 // partsOfSpeech traduz as classes que o dictionaryapi.dev usa; o que não está
 // aqui aparece em inglês.
-var partsOfSpeech = map[string]map[string]string{
-	"pt": {
+var partsOfSpeech = map[Lang]map[string]string{
+	LangPT: {
 		"noun": "substantivo", "verb": "verbo", "adjective": "adjetivo", "adverb": "advérbio",
 		"pronoun": "pronome", "preposition": "preposição", "conjunction": "conjunção",
 		"interjection": "interjeição", "article": "artigo", "determiner": "determinante",
@@ -45,7 +45,7 @@ var partsOfSpeech = map[string]map[string]string{
 	},
 }
 
-func PartOfSpeech(pos, lang string) string {
+func PartOfSpeech(pos string, lang Lang) string {
 	if t, ok := partsOfSpeech[lang][pos]; ok {
 		return t
 	}
@@ -58,7 +58,7 @@ var ErrBadTranslation = errors.New("translation doesn't match the input")
 var numbered = regexp.MustCompile(`^\s*(\d+)[.)]\s*(.+)$`)
 
 // Translate traduz textos curtos do inglês para lang, na mesma ordem.
-func (s Service) Translate(ctx context.Context, log *slog.Logger, texts []string, lang string) ([]string, error) {
+func (s Service) Translate(ctx context.Context, log *slog.Logger, texts []string, lang Lang) ([]string, error) {
 	if s.LLM == nil {
 		return nil, ErrNoLLM
 	}
@@ -96,7 +96,7 @@ func parseNumbered(text string, n int) ([]string, error) {
 	return got, nil
 }
 
-func translatePrompt(lang string) string {
+func translatePrompt(lang Lang) string {
 	return fmt.Sprintf(`You translate English dictionary definitions into %s for a language learner.
 Each line of the user message is numbered. Answer with the same numbers, one line each, in the form "1. <translation>".
 Keep each translation short and faithful. No other text, no quotes, no markdown symbols.`, langNames[lang])

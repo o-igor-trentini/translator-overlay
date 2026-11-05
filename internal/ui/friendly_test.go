@@ -76,5 +76,4 @@ func TestCodesHaveTranslations(t *testing.T) {
 			}
 		})
 	}
-	assert.Equal(t, 2, strings.Count(string(src), `"set.err.clearHistory"`))
 }

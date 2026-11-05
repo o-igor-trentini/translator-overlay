@@ -21,9 +21,9 @@ import (
 )
 
 type LookupRequest struct {
-	ID   int    `json:"id"`
-	Word string `json:"word"`
-	Lang string `json:"lang"`
+	ID   int         `json:"id"`
+	Word string      `json:"word"`
+	Lang lookup.Lang `json:"lang"`
 	// Fresh pede uma explicação nova no lugar da que está no histórico.
 	Fresh bool `json:"fresh,omitempty"`
 }
@@ -59,20 +59,22 @@ type SettingsError struct {
 type Settings struct {
 	Config    config.Config `json:"config"`
 	Autostart bool          `json:"autostart"` // launch at login
+	// Defaults vai só para a tela, que mostra os valores como placeholder.
+	Defaults map[config.Provider]config.AI `json:"defaults"`
 }
 
 // Shown tells the search view which sections are on.
 type Shown struct {
-	Lang       string   `json:"lang"`
-	UILang     string   `json:"uiLang"`
-	Dictionary bool     `json:"dictionary"`
-	AI         bool     `json:"ai"`
-	History    []string `json:"history"` // mais recente primeiro
+	Lang       lookup.Lang `json:"lang"`
+	UILang     lookup.Lang `json:"uiLang"`
+	Dictionary bool        `json:"dictionary"`
+	AI         bool        `json:"ai"`
+	History    []string    `json:"history"` // mais recente primeiro
 }
 
 func init() {
-	application.RegisterEvent[LookupRequest]("lookup")
-	application.RegisterEvent[Settings]("settings:save")
+	application.RegisterEvent[LookupRequest](evLookup)
+	application.RegisterEvent[Settings](evSettingsSave)
 }
 
 // Player is the port for pausing media while the overlay is open.
@@ -81,13 +83,28 @@ type Player interface {
 	Resume() // only resumes what PauseIfPlaying paused
 }
 
+// autostart e shortcuts são o application.App do Wails; interfaces para os
+// testes rodarem sem ele.
+type autostart interface {
+	IsEnabled() (bool, error)
+	Enable() error
+	Disable() error
+}
+
+type shortcuts interface {
+	Register(accelerator string, callback func()) error
+	Unregister(accelerator string) error
+}
+
 type overlay struct {
-	log      *slog.Logger
-	logLevel *slog.LevelVar
-	app      *application.App
-	history  *history.Store
-	newLLM   func(config.AI) (lookup.LLM, error)
-	toggle   func()
+	log       *slog.Logger
+	logLevel  *slog.LevelVar
+	emit      func(name string, data ...any) bool
+	autostart autostart
+	shortcuts shortcuts
+	history   *history.Store
+	newLLM    func(config.AI) (lookup.LLM, error)
+	toggle    func()
 
 	saveMu sync.Mutex // one settings save at a time
 
@@ -111,11 +128,11 @@ func (o *overlay) settings() Settings {
 	o.mu.Lock()
 	cfg := o.cfg
 	o.mu.Unlock()
-	on, err := o.app.Autostart.IsEnabled()
+	on, err := o.autostart.IsEnabled()
 	if err != nil {
 		o.log.Warn("autostart status unknown", "err", err)
 	}
-	return Settings{Config: cfg, Autostart: on}
+	return Settings{Config: cfg, Autostart: on, Defaults: config.ProviderDefaults}
 }
 
 // saveSettings applies s and persists it; on error nothing the user can notice changes.
@@ -126,18 +143,18 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	if !c.Dictionary && !c.AIEnabled {
 		return errNoSections
 	}
-	if c.ExplainLength != "short" && c.ExplainLength != "long" {
+	if c.ExplainLength != lookup.LengthShort && c.ExplainLength != lookup.LengthLong {
 		return errLength
 	}
 	if c.Shortcut == "" {
 		return errNoShortcut
 	}
-	if c.HistorySize < 1 || c.HistorySize > 50 {
+	if c.HistorySize < config.MinHistorySize || c.HistorySize > config.MaxHistorySize {
 		return errHistorySize
 	}
 	c.ExplainLang = lookup.NormalizeLang(c.ExplainLang)
-	if c.UILang != "pt" {
-		c.UILang = "en"
+	if c.UILang != lookup.LangPT {
+		c.UILang = lookup.LangEN
 	}
 
 	o.mu.Lock()
@@ -156,15 +173,15 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 		if err := o.registerShortcut(c.Shortcut); err != nil {
 			return err
 		}
-		if err := o.app.GlobalShortcut.Unregister(old.Shortcut); err != nil {
+		if err := o.shortcuts.Unregister(old.Shortcut); err != nil {
 			log.Warn("unregister old shortcut failed", "shortcut", old.Shortcut, "err", err)
 		}
 	}
-	if on, err := o.app.Autostart.IsEnabled(); err != nil || on != s.Autostart {
+	if on, err := o.autostart.IsEnabled(); err != nil || on != s.Autostart {
 		if s.Autostart {
-			err = o.app.Autostart.Enable()
+			err = o.autostart.Enable()
 		} else {
-			err = o.app.Autostart.Disable()
+			err = o.autostart.Disable()
 		}
 		if err != nil {
 			return fmt.Errorf("launch at login: %w", err)
@@ -185,6 +202,27 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	}
 	log.Info("settings saved", "provider", c.AI.Provider, "shortcut", c.Shortcut, "log_level", c.LogLevel)
 	return nil
+}
+
+func (o *overlay) clearHistory() {
+	log := o.log.With("trace_id", newTraceID(), "op", "clear_history")
+	if err := o.history.Clear(); err != nil {
+		log.Error("clear history failed", "err", err)
+		o.emit(evSettingsError, settingsError(errClearHistory))
+		return
+	}
+	log.Info("history cleared")
+	o.emit(evHistoryCleared)
+}
+
+func (o *overlay) save(s Settings) {
+	log := o.log.With("trace_id", newTraceID(), "op", "save_settings")
+	if err := o.saveSettings(log, s); err != nil {
+		log.Warn("settings rejected", "err", err)
+		o.emit(evSettingsError, settingsError(err))
+		return
+	}
+	o.emit(evSettingsSaved, o.shown())
 }
 
 func (o *overlay) lookup(req LookupRequest) {
@@ -215,7 +253,7 @@ func (o *overlay) lookup(req LookupRequest) {
 	// O dicionário não tem frases: elas ficam só com a IA.
 	if cfg.Dictionary && !phrase {
 		// A IA só traduz quando a explicação está ligada: desligada, ela pode nem estar rodando.
-		translate := cfg.AIEnabled && svc.LLM != nil && lang != "en"
+		translate := cfg.AIEnabled && svc.LLM != nil && lang != lookup.LangEN
 		go o.define(ctx, log.With("op", "define"), svc, req.ID, word, lang, translate, cached)
 	}
 	if cfg.AIEnabled {
@@ -235,7 +273,7 @@ func (o *overlay) saveHistory(log *slog.Logger, word string, fn func(*history.En
 
 // define usa o que já está no histórico (cached) e, com translate, troca as
 // definições pela tradução em lang depois de mostrá-las em inglês.
-func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word, lang string, translate bool, cached history.Entry) {
+func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word string, lang lookup.Lang, translate bool, cached history.Entry) {
 	entries := cached.Dict
 	if entries != nil {
 		log.Debug("cache hit")
@@ -245,7 +283,7 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Error("lookup failed", "err", err)
-				o.app.Event.Emit("dict:result", DictResult{ID: id, Error: friendly(err, dictCodes)})
+				o.emit(evDictResult, DictResult{ID: id, Error: friendly(err, dictCodes)})
 			}
 			return
 		}
@@ -263,13 +301,13 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 	}
 	res.Senses = senses
 	if !translate || len(senses) == 0 {
-		o.app.Event.Emit("dict:result", res)
+		o.emit(evDictResult, res)
 		return
 	}
 	// Tradução guardada de outra regra de Senses não serve: o tamanho não bate.
 	defs := cached.DictTr[lang]
 	if len(defs) != len(senses) {
-		o.app.Event.Emit("dict:result", res)
+		o.emit(evDictResult, res)
 		texts := make([]string, len(senses))
 		for i, s := range senses {
 			texts[i] = s.Definition
@@ -290,21 +328,21 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 		tr[i].Definition = defs[i]
 	}
 	res.Senses = tr
-	o.app.Event.Emit("dict:result", res)
+	o.emit(evDictResult, res)
 }
 
 // explain usa cached quando não está vazio; senão gera e guarda o texto.
-func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word, length, key, cached string) {
+func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word string, length lookup.Length, key, cached string) {
 	if cached != "" {
 		log.Debug("cache hit")
-		o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: cached})
-		o.app.Event.Emit("explain:end", ExplainEnd{ID: req.ID})
+		o.emit(evExplainChunk, ExplainChunk{ID: req.ID, Text: cached})
+		o.emit(evExplainEnd, ExplainEnd{ID: req.ID})
 		return
 	}
 	var text strings.Builder
 	err := svc.Explain(ctx, log, word, req.Lang, length, func(chunk string) {
 		text.WriteString(chunk)
-		o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: chunk})
+		o.emit(evExplainChunk, ExplainChunk{ID: req.ID, Text: chunk})
 	})
 	end := ExplainEnd{ID: req.ID}
 	if err != nil && ctx.Err() == nil {
@@ -315,11 +353,11 @@ func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Serv
 	if err == nil && text.Len() > 0 {
 		o.saveHistory(log, word, func(e *history.Entry) { e.Explain[key] = text.String() })
 	}
-	o.app.Event.Emit("explain:end", end)
+	o.emit(evExplainEnd, end)
 }
 
 func (o *overlay) registerShortcut(shortcut string) error {
-	if err := o.app.GlobalShortcut.Register(shortcut, o.toggle); err != nil {
+	if err := o.shortcuts.Register(shortcut, o.toggle); err != nil {
 		return fmt.Errorf("shortcut %q: %w", shortcut, err)
 	}
 	return nil
@@ -352,7 +390,10 @@ func Run(d Deps) error {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(d.Assets)},
 	})
-	o := &overlay{log: d.Log, logLevel: d.LogLevel, app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM, history: d.History}
+	o := &overlay{
+		log: d.Log, logLevel: d.LogLevel, emit: app.Event.Emit, autostart: app.Autostart, shortcuts: app.GlobalShortcut,
+		svc: d.Service, cfg: d.Config, newLLM: d.NewLLM, history: d.History,
+	}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:           "Translator Overlay",
@@ -386,7 +427,7 @@ func Run(d Deps) error {
 		player.PauseIfPlaying()
 		win.Show()
 		win.Focus()
-		app.Event.Emit("overlay:shown", o.shown())
+		app.Event.Emit(evOverlayShown, o.shown())
 	}
 	if err := o.registerShortcut(shortcut); err != nil {
 		if shortcut == d.DefaultShortcut {
@@ -400,28 +441,11 @@ func Run(d Deps) error {
 		o.cfg.Shortcut = shortcut // settings show what actually works
 	}
 
-	app.Event.On("overlay:hide", func(*application.CustomEvent) { hide() })
-	app.Event.On("lookup", func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
-	app.Event.On("settings:get", func(*application.CustomEvent) { app.Event.Emit("settings", o.settings()) })
-	app.Event.On("history:clear", func(*application.CustomEvent) {
-		log := d.Log.With("trace_id", newTraceID(), "op", "clear_history")
-		if err := o.history.Clear(); err != nil {
-			log.Error("clear history failed", "err", err)
-			app.Event.Emit("settings:error", SettingsError{Code: "clearHistory"})
-			return
-		}
-		log.Info("history cleared")
-		app.Event.Emit("history:cleared")
-	})
-	app.Event.On("settings:save", func(e *application.CustomEvent) {
-		log := d.Log.With("trace_id", newTraceID(), "op", "save_settings")
-		if err := o.saveSettings(log, e.Data.(Settings)); err != nil {
-			log.Warn("settings rejected", "err", err)
-			app.Event.Emit("settings:error", settingsError(err))
-			return
-		}
-		app.Event.Emit("settings:saved", o.shown())
-	})
+	app.Event.On(evOverlayHide, func(*application.CustomEvent) { hide() })
+	app.Event.On(evLookup, func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
+	app.Event.On(evSettingsGet, func(*application.CustomEvent) { o.emit(evSettings, o.settings()) })
+	app.Event.On(evHistoryClear, func(*application.CustomEvent) { o.clearHistory() })
+	app.Event.On(evSettingsSave, func(e *application.CustomEvent) { o.save(e.Data.(Settings)) })
 
 	// NSPanel closes itself on Esc (cancelOperation:); a closed window is destroyed
 	// and can't be shown again, so turn every close into a hide.
@@ -453,17 +477,19 @@ var aiCodes = map[error]string{
 }
 
 var (
-	errNoSections  = errors.New("turn on the dictionary, the AI or both")
-	errLength      = errors.New(`explanation length must be "short" or "long"`)
-	errNoShortcut  = errors.New("pick a shortcut")
-	errHistorySize = errors.New("history size must be between 1 and 50")
+	errNoSections   = errors.New("turn on the dictionary, the AI or both")
+	errLength       = fmt.Errorf("explanation length must be %q or %q", lookup.LengthShort, lookup.LengthLong)
+	errNoShortcut   = errors.New("pick a shortcut")
+	errClearHistory = errors.New("clear history failed")
+	errHistorySize  = fmt.Errorf("history size must be between %d and %d", config.MinHistorySize, config.MaxHistorySize)
 )
 
 var settingsCodes = map[error]string{
-	errNoSections:  "noSections",
-	errLength:      "length",
-	errNoShortcut:  "noShortcut",
-	errHistorySize: "historySize",
+	errNoSections:   "noSections",
+	errLength:       "length",
+	errNoShortcut:   "noShortcut",
+	errHistorySize:  "historySize",
+	errClearHistory: "clearHistory",
 }
 
 // settingsError manda o código quando há um; os demais erros (fornecedor de IA,
