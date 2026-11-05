@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"unicode"
 )
 
 // Entry is one dictionary result, shaped for display.
@@ -39,6 +41,22 @@ type LLM interface {
 	Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error
 }
 
+// Lang é o idioma da explicação e da interface.
+type Lang string
+
+const (
+	LangPT Lang = "pt"
+	LangEN Lang = "en"
+)
+
+// Length é o tamanho da explicação da IA.
+type Length string
+
+const (
+	LengthShort Length = "short" // só o significado principal
+	LengthLong  Length = "long"
+)
+
 type Service struct {
 	Dict Dictionary
 	LLM  LLM
@@ -60,51 +78,64 @@ var (
 	ErrModelNotFound = errors.New("model not found")
 )
 
-// Explain streams an explanation of word written in lang ("pt" or "en");
-// length "short" asks for just the main meaning.
-func (s Service) Explain(ctx context.Context, log *slog.Logger, word, lang, length string, onText func(string)) error {
+// Explain streams an explanation of word written in lang.
+func (s Service) Explain(ctx context.Context, log *slog.Logger, word string, lang Lang, length Length, onText func(string)) error {
 	if s.LLM == nil {
 		return ErrNoLLM
 	}
 	lang = NormalizeLang(lang)
-	log = log.With("lang", lang, "length", length)
+	phrase := IsPhrase(word)
+	log = log.With("lang", lang, "length", length, "phrase", phrase)
+	short := length == LengthShort
+	prompt, label := systemPrompt(lang, short), "Word"
+	if phrase {
+		prompt, label = phrasePrompt(lang, short), "Expression"
+	}
 	// O idioma vai também na mensagem do usuário: modelos pequenos (gemma3:4b)
 	// ignoram o do prompt de sistema e respondem em inglês.
-	user := fmt.Sprintf("Word: %s\nAnswer in %s.", word, langNames[lang])
-	return s.LLM.Stream(ctx, log, systemPrompt(lang, length == "short"), user, onText)
+	user := fmt.Sprintf("%s: %s\nAnswer in %s.", label, word, langNames[lang])
+	return s.LLM.Stream(ctx, log, prompt, user, onText)
 }
 
-var langNames = map[string]string{"pt": "Brazilian Portuguese", "en": "English"}
+// IsPhrase: com espaço é frase ou expressão, que o dicionário não cobre.
+// "well-known" e "don't" continuam palavra. O frontend usa a mesma regra (lookup.js).
+func IsPhrase(s string) bool { return strings.ContainsFunc(strings.TrimSpace(s), unicode.IsSpace) }
+
+var langNames = map[Lang]string{LangPT: "Brazilian Portuguese", LangEN: "English"}
 
 // PromptVersion muda junto com o prompt, para o histórico não servir
 // explicações geradas pelo prompt antigo.
 const PromptVersion = "3"
 
+// PhrasePromptVersion é o equivalente para frases. Separado para que mudar um
+// prompt não descarte o cache do outro.
+const PhrasePromptVersion = "p1"
+
 // Resposta modelo no idioma pedido: sem ela, modelos pequenos (gemma3:4b)
 // respondem em inglês e variam maiúsculas e aspas. As linhas extras só entram
 // na explicação longa.
-var examples = map[string]struct{ short, long string }{
-	"pt": {
+var examples = map[Lang]struct{ short, long string }{
+	LangPT: {
 		short: "MEANING: (substantivo, informal, britânico) cara, sujeito\nEXAMPLE: That bloke over there owes me twenty quid.\nEXAMPLE: He's a decent bloke, you'll like him.",
 		long:  "\nEXAMPLE: Some bloke at the pub told me about it.\nPHRASE: a good bloke — um cara gente boa",
 	},
-	"en": {
+	LangEN: {
 		short: "MEANING: (noun, informal, british) a man, a guy\nEXAMPLE: That bloke over there owes me twenty quid.\nEXAMPLE: He's a decent bloke, you'll like him.",
 		long:  "\nEXAMPLE: Some bloke at the pub told me about it.\nPHRASE: a good bloke — a nice, decent man",
 	},
 }
 
-// NormalizeLang returns lang if supported, else the default "pt".
-func NormalizeLang(lang string) string {
+// NormalizeLang returns lang if supported, else LangPT.
+func NormalizeLang(lang Lang) Lang {
 	if _, ok := langNames[lang]; ok {
 		return lang
 	}
-	return "pt"
+	return LangPT
 }
 
 // systemPrompt pede um template de linhas rotuladas. O frontend monta as seções
 // a partir desses rótulos, então mudar um deles exige mudar o index.html junto.
-func systemPrompt(lang string, short bool) string {
+func systemPrompt(lang Lang, short bool) string {
 	meanings, exampleLines, phrases := "1 line, the most common meaning", "2 lines", ""
 	sample := examples[lang].short
 	if !short {
@@ -122,5 +153,42 @@ Register is formal, neutral, informal or slang, plus British or American when it
 Write the part of speech and the register in lowercase. No other text, no quotes, no markdown symbols.
 
 Example answer for the word "bloke":
+%s`, meanings, exampleLines, phrases, langNames[lang], sample)
+}
+
+var phraseExamples = map[Lang]struct{ short, long string }{
+	LangPT: {
+		short: "MEANING: (expressão idiomática, informal) boa sorte, dito antes de uma apresentação\nEXAMPLE: Big night tonight, break a leg!\nEXAMPLE: She told me to break a leg before the audition.",
+		long:  "\nMEANING: (expressão idiomática, informal) desejo de sucesso em qualquer desafio\nEXAMPLE: Break a leg out there, you've got this.\nPHRASE: knock 'em dead — arrase, faça sucesso",
+	},
+	LangEN: {
+		short: "MEANING: (idiom, informal) good luck, said before a performance\nEXAMPLE: Big night tonight, break a leg!\nEXAMPLE: She told me to break a leg before the audition.",
+		long:  "\nMEANING: (idiom, informal) a wish for success in any challenge\nEXAMPLE: Break a leg out there, you've got this.\nPHRASE: knock 'em dead — do brilliantly, impress everyone",
+	},
+}
+
+// phrasePrompt usa os mesmos rótulos do systemPrompt, mais NOTE, para o
+// frontend montar a resposta igual. Exemplos-modelo sem CORRECTION/NOTE: com
+// eles, modelos pequenos passam a "corrigir" toda frase.
+func phrasePrompt(lang Lang, short bool) string {
+	meanings, exampleLines, phrases := "1 line, the main meaning", "2 lines", ""
+	sample := phraseExamples[lang].short
+	if !short {
+		meanings, exampleLines = "1 line per meaning, most common first, at most 3", "3 or 4 lines"
+		phrases = "PHRASE: <similar expression> — <its meaning>   (up to 3 lines; leave them out if there are none)\n"
+		sample += phraseExamples[lang].long
+	}
+	return fmt.Sprintf(`You help a learner who meets unknown English sentences and expressions in subtitles of films and series.
+First check whether the expression the user sends makes sense and sounds natural in English.
+Answer using only the lines below. Start each line with its label exactly as shown.
+CORRECTION: <the natural, correct version>   (only when the input is wrong, misspelled or unnatural; otherwise leave this line out)
+NOTE: <one short sentence on what is wrong or unnatural>   (only together with CORRECTION, or when it makes no sense at all)
+MEANING: (<kind: idiom, phrasal verb, collocation, slang, sentence>, <register>) <what it means>   (%s)
+EXAMPLE: <natural English sentence, like dialogue from a series>   (%s)
+%sWrite the kind, the register, notes and every meaning in %s; only example sentences and expressions stay in English.
+Register is formal, neutral, informal or slang, plus British or American when it matters.
+Write the kind and the register in lowercase. No other text, no quotes, no markdown symbols.
+
+Example answer for "break a leg":
 %s`, meanings, exampleLines, phrases, langNames[lang], sample)
 }

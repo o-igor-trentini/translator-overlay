@@ -19,12 +19,12 @@ func TestNewLLM(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "zero config is local Ollama", ai: config.AI{}, want: &openaicompat.Client{}},
-		{name: "openai", ai: config.AI{Provider: "openai", Model: "m", APIKey: "k"}, want: &openaicompat.Client{}},
-		{name: "openai-compatible", ai: config.AI{Provider: "openai-compatible", BaseURL: "http://x/v1", Model: "m"}, want: &openaicompat.Client{}},
-		{name: "anthropic", ai: config.AI{Provider: "anthropic", APIKey: "k"}, want: &anthropic.Client{}},
-		{name: "openai without key", ai: config.AI{Provider: "openai", Model: "m"}, wantErr: true},
-		{name: "openai-compatible without baseURL", ai: config.AI{Provider: "openai-compatible", Model: "m"}, wantErr: true},
-		{name: "anthropic without key", ai: config.AI{Provider: "anthropic"}, wantErr: true},
+		{name: "openai", ai: config.AI{Provider: config.ProviderOpenAI, Model: "m", APIKey: "k"}, want: &openaicompat.Client{}},
+		{name: "openai-compatible", ai: config.AI{Provider: config.ProviderOpenAICompatible, BaseURL: "http://x/v1", Model: "m"}, want: &openaicompat.Client{}},
+		{name: "anthropic", ai: config.AI{Provider: config.ProviderAnthropic, APIKey: "k"}, want: &anthropic.Client{}},
+		{name: "openai without key", ai: config.AI{Provider: config.ProviderOpenAI, Model: "m"}, wantErr: true},
+		{name: "openai-compatible without baseURL", ai: config.AI{Provider: config.ProviderOpenAICompatible, Model: "m"}, wantErr: true},
+		{name: "anthropic without key", ai: config.AI{Provider: config.ProviderAnthropic}, wantErr: true},
 		{name: "unknown provider", ai: config.AI{Provider: "gemini"}, wantErr: true},
 	}
 	for _, tt := range tests {

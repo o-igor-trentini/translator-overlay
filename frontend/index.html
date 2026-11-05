@@ -11,58 +11,79 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<input id="q" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" autofocus autocomplete="off" spellcheck="false">
+<label id="search" class="icon"><input id="q" data-i18n-placeholder="search.placeholder" data-i18n-aria-label="search.label" autofocus autocomplete="off" spellcheck="false"></label>
 <main>
   <nav id="recent" data-i18n-aria-label="recent.label"></nav>
   <div id="head"></div>
-  <section id="dict"></section>
-  <section id="explainBox"></section>
+  <section id="dict" class="card"></section>
+  <section id="explainBox" class="card"></section>
 </main>
 <form id="settings" hidden>
-  <h2 data-i18n="set.general"></h2>
-  <div class="group">
-    <div class="row"><span id="uiLangLabel" data-i18n="set.uiLang"></span>
-      <div class="seg" role="radiogroup" aria-labelledby="uiLangLabel"><label><input type="radio" name="uiLang" value="pt">Português</label><label><input type="radio" name="uiLang" value="en">English</label></div></div>
-    <label class="row"><span data-i18n="set.shortcut"><small data-i18n="set.shortcutHint"></small></span><input id="sShortcut" readonly data-i18n-placeholder="set.shortcutPlaceholder"></label>
-    <label class="row"><span data-i18n="set.history"><small data-i18n="set.historyHint"></small></span><input type="number" id="sHistory" min="1" max="50" required></label>
-    <div class="row"><span data-i18n="set.clearHistory"><small id="clearHint" data-i18n="set.clearHint"></small></span><button type="button" class="action" id="sClearHistory" aria-describedby="clearHint"></button></div>
-    <label class="row"><span data-i18n="set.autostart"></span><input type="checkbox" role="switch" class="switch" id="sAutostart"></label>
-    <div class="row"><span><label for="sLogLevel" data-i18n="set.logLevel"></label><small id="logLevelHint" data-i18n="set.logLevelHint"></small></span><select id="sLogLevel" aria-describedby="logLevelHint">
-      <option value="ERROR" data-i18n="set.log.error"></option>
-      <option value="WARN" data-i18n="set.log.warn"></option>
-      <option value="INFO" data-i18n="set.log.info"></option>
-      <option value="DEBUG" data-i18n="set.log.debug"></option>
-    </select></div>
-  </div>
-  <h2 data-i18n="set.show"></h2>
-  <div class="group">
-    <label class="row"><span data-i18n="set.dictionary"><small data-i18n="set.dictionaryHint"></small></span><input type="checkbox" role="switch" class="switch" id="sDictionary"></label>
-    <label class="row"><span data-i18n="set.ai"><small data-i18n="set.aiHint"></small></span><input type="checkbox" role="switch" class="switch" id="sAI"></label>
-    <fieldset id="aiOpts">
-      <div class="row"><span id="lenLabel" data-i18n="set.length"></span>
-        <div class="seg" role="radiogroup" aria-labelledby="lenLabel"><label data-i18n="set.short"><input type="radio" name="explainLength" value="short">Short</label><label data-i18n="set.long"><input type="radio" name="explainLength" value="long">Long</label></div></div>
-      <div class="row"><span id="langLabel" data-i18n="set.explainLang"></span>
-        <div class="seg" role="radiogroup" aria-labelledby="langLabel"><label><input type="radio" name="explainLang" value="pt">Português</label><label><input type="radio" name="explainLang" value="en">English</label></div></div>
+  <nav id="setNav" data-i18n-aria-label="set.sections">
+    <h1 data-i18n="footer.settings"></h1>
+    <button type="button" class="icon" data-pane="paneGeneral" data-i18n="set.general"></button>
+    <button type="button" class="icon" data-pane="paneShow" data-i18n="set.show"></button>
+    <button type="button" class="icon" data-pane="paneAI" data-i18n="set.provider.title"></button>
+  </nav>
+  <section id="paneGeneral" class="pane">
+    <h2 data-i18n="set.general"></h2>
+    <p class="desc" data-i18n="set.general.desc"></p>
+    <div class="group card">
+      <div class="row"><span id="uiLangLabel" data-i18n="set.uiLang"></span>
+        <div class="seg" role="radiogroup" aria-labelledby="uiLangLabel"><label><input type="radio" name="uiLang" value="pt">Português</label><label><input type="radio" name="uiLang" value="en">English</label></div></div>
+      <div class="row"><span id="themeLabel" data-i18n="set.theme"></span>
+        <div class="seg" role="radiogroup" aria-labelledby="themeLabel"><label data-i18n="set.theme.system"><input type="radio" name="theme" value="system">System</label><label data-i18n="set.theme.light"><input type="radio" name="theme" value="light">Light</label><label data-i18n="set.theme.dark"><input type="radio" name="theme" value="dark">Dark</label></div></div>
+      <label class="row"><span data-i18n="set.shortcut"><small data-i18n="set.shortcutHint"></small></span><input id="sShortcut" readonly data-i18n-placeholder="set.shortcutPlaceholder"></label>
+      <label class="row"><span data-i18n="set.autostart"></span><input type="checkbox" role="switch" class="switch" id="sAutostart"></label>
+    </div>
+    <div class="group card">
+      <label class="row"><span data-i18n="set.history"><small data-i18n="set.historyHint"></small></span><input type="number" id="sHistory" min="1" max="50" required></label>
+      <div class="row"><span data-i18n="set.clearHistory"><small id="clearHint" data-i18n="set.clearHint"></small></span><button type="button" class="action danger" id="sClearHistory" aria-describedby="clearHint"></button></div>
+      <div class="row"><span><label for="sLogLevel" data-i18n="set.logLevel"></label><small id="logLevelHint" data-i18n="set.logLevelHint"></small></span><select id="sLogLevel" aria-describedby="logLevelHint">
+        <option value="ERROR" data-i18n="set.log.error"></option>
+        <option value="WARN" data-i18n="set.log.warn"></option>
+        <option value="INFO" data-i18n="set.log.info"></option>
+        <option value="DEBUG" data-i18n="set.log.debug"></option>
+      </select></div>
+    </div>
+  </section>
+  <section id="paneShow" class="pane" hidden>
+    <h2 data-i18n="set.show"></h2>
+    <p class="desc" data-i18n="set.show.desc"></p>
+    <div class="group card">
+      <label class="row"><span data-i18n="set.dictionary"><small data-i18n="set.dictionaryHint"></small></span><input type="checkbox" role="switch" class="switch" id="sDictionary"></label>
+      <label class="row"><span data-i18n="set.ai"><small data-i18n="set.aiHint"></small></span><input type="checkbox" role="switch" class="switch" id="sAI"></label>
+      <fieldset id="aiOpts">
+        <div class="row"><span id="lenLabel" data-i18n="set.length"></span>
+          <div class="seg" role="radiogroup" aria-labelledby="lenLabel"><label data-i18n="set.short"><input type="radio" name="explainLength" value="short">Short</label><label data-i18n="set.long"><input type="radio" name="explainLength" value="long">Long</label></div></div>
+        <div class="row"><span id="langLabel" data-i18n="set.explainLang"></span>
+          <div class="seg" role="radiogroup" aria-labelledby="langLabel"><label><input type="radio" name="explainLang" value="pt">Português</label><label><input type="radio" name="explainLang" value="en">English</label></div></div>
+      </fieldset>
+    </div>
+  </section>
+  <section id="paneAI" class="pane" hidden>
+    <h2 id="providerTitle" data-i18n="set.provider.title"></h2>
+    <p class="desc" data-i18n="set.provider.desc"></p>
+    <fieldset id="aiGroup">
+      <div class="choices" role="radiogroup" aria-labelledby="providerTitle">
+        <label class="choice card"><input type="radio" name="provider" value="ollama"><b data-i18n="set.provider.ollama"></b><small data-i18n="set.hint.ollama"></small><span class="badge free" data-i18n="set.badge.free"></span></label>
+        <label class="choice card"><input type="radio" name="provider" value="openai-compatible"><b data-i18n="set.provider.openaiCompatible"></b><small data-i18n="set.hint.openaiCompatible"></small><span class="badge free" data-i18n="set.badge.free"></span></label>
+        <label class="choice card"><input type="radio" name="provider" value="openai"><b data-i18n="set.provider.openai"></b><small data-i18n="set.hint.paid"></small><span class="badge paid" data-i18n="set.badge.paid"></span></label>
+        <label class="choice card"><input type="radio" name="provider" value="anthropic"><b data-i18n="set.provider.anthropic"></b><small data-i18n="set.hint.paid"></small><span class="badge paid" data-i18n="set.badge.paid"></span></label>
+      </div>
+      <div class="group card">
+        <label class="row"><span data-i18n="set.model"></span><input id="sModel" autocomplete="off" spellcheck="false"></label>
+        <label class="row" id="rowBaseURL"><span data-i18n="set.baseURL"></span><input id="sBaseURL" autocomplete="off" spellcheck="false"></label>
+        <label class="row" id="rowAPIKey"><span data-i18n="set.apiKey"></span><input id="sAPIKey" type="password" autocomplete="off"></label>
+      </div>
     </fieldset>
-  </div>
-  <h2 data-i18n="set.provider.title"></h2>
-  <div class="group"><fieldset id="aiGroup">
-    <div class="row"><span><label for="sProvider" data-i18n="set.provider"></label><small id="providerHint"></small></span><select id="sProvider" aria-describedby="providerHint">
-      <option value="ollama" data-i18n="set.provider.ollama"></option>
-      <option value="openai-compatible" data-i18n="set.provider.openaiCompatible"></option>
-      <option value="openai" data-i18n="set.provider.openai"></option>
-      <option value="anthropic" data-i18n="set.provider.anthropic"></option>
-    </select></div>
-    <label class="row"><span data-i18n="set.model"></span><input id="sModel" autocomplete="off" spellcheck="false"></label>
-    <label class="row" id="rowBaseURL"><span data-i18n="set.baseURL"></span><input id="sBaseURL" autocomplete="off" spellcheck="false"></label>
-    <label class="row" id="rowAPIKey"><span data-i18n="set.apiKey"></span><input id="sAPIKey" type="password" autocomplete="off"></label>
-  </fieldset></div>
+  </section>
 </form>
 <footer>
   <div id="lookupBar">
     <div class="group-inline"><span data-i18n="footer.search"><kbd>↵</kbd>Search</span><span data-i18n="footer.close"><kbd>esc</kbd>Close</span></div>
     <div class="group-inline">
-      <button id="regen" hidden data-i18n="ai.regenerate"></button>
+      <button id="regen" class="icon" hidden data-i18n="ai.regenerate"></button>
       <button id="gear" data-i18n="footer.settings" data-i18n-title="footer.settingsTitle"><kbd>⌘,</kbd></button>
     </div>
   </div>

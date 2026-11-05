@@ -20,8 +20,9 @@ type Client struct {
 	model  string
 }
 
-func New(apiKey, model string) *Client {
-	return &Client{client: sdk.NewClient(option.WithAPIKey(apiKey)), model: model}
+// opts vão para o SDK depois da chave; os testes usam option.WithBaseURL.
+func New(apiKey, model string, opts ...option.RequestOption) *Client {
+	return &Client{client: sdk.NewClient(append([]option.RequestOption{option.WithAPIKey(apiKey)}, opts...)...), model: model}
 }
 
 func (c *Client) Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error {

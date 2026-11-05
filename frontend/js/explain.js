@@ -14,23 +14,26 @@ const item = {
 // Linha sem rótulo continua o último item: o modelo às vezes quebra uma frase em duas linhas.
 export function parseExplain(text) {
   const items = {};
-  let last = null, correction = "";
+  let last = null, correction = "", note = "";
   for (const line of text.split("\n")) {
-    const m = line.match(/^\s*(CORRECTION|MEANING|EXAMPLE|PHRASE)\s*:\s*(.*)/i);
+    const m = line.match(/^\s*(CORRECTION|NOTE|MEANING|EXAMPLE|PHRASE)\s*:\s*(.*)/i);
     if (m && m[1].toUpperCase() === "CORRECTION") { correction = m[2].trim(); last = null; }
+    else if (m && m[1].toUpperCase() === "NOTE") { note = m[2].trim(); last = null; }
     else if (m) { last = m[1].toUpperCase(); (items[last] ??= []).push(m[2].trim()); }
     else if (last && line.trim()) items[last].push(items[last].pop() + " " + line.trim());
   }
-  return { correction, items };
+  return { correction, note, items };
 }
 
 // Remonta tudo a cada pedaço: o texto é curto e a última linha pode chegar pela metade.
 export function renderExplain() {
   const { explainText, explainDone, lastWord } = state;
-  const { correction, items } = parseExplain(explainText);
+  const { correction, note, items } = parseExplain(explainText);
   const nodes = [];
   // Modelos pequenos repetem a própria palavra como correção.
   if (correction && correction.toLowerCase() !== lastWord.toLowerCase()) nodes.push(el("p", "note", t("ai.correction", { word: correction })));
+  // NOTE só vem nas frases (phrasePrompt): diz por que a frase não faz sentido.
+  if (note) nodes.push(el("p", "note", note));
   for (const [k, title] of sections) {
     const list = (items[k] ?? []).filter(Boolean);
     if (list.length) nodes.push(el("h2", "", t(title)), listOf(list.map(item[k])));

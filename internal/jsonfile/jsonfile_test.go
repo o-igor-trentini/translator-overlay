@@ -26,3 +26,27 @@ func TestRoundTrip(t *testing.T) {
 	require.NoError(t, Read(path, &got))
 	assert.Equal(t, map[string]int{"a": 2}, got)
 }
+
+func TestErrors(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	// Um arquivo no lugar da pasta impede criar o diretório e ler.
+	blocker := filepath.Join(dir, "file")
+	require.NoError(t, os.WriteFile(blocker, []byte("{"), 0o600))
+
+	tests := []struct {
+		name string
+		run  func() error
+	}{
+		{name: "read corrupt file", run: func() error { var v map[string]int; return Read(blocker, &v) }},
+		{name: "read under a file", run: func() error { var v map[string]int; return Read(filepath.Join(blocker, "x.json"), &v) }},
+		{name: "write under a file", run: func() error { return Write(filepath.Join(blocker, "x.json"), 1) }},
+		{name: "write value JSON can't hold", run: func() error { return Write(filepath.Join(dir, "ch.json"), make(chan int)) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Error(t, tt.run())
+		})
+	}
+}

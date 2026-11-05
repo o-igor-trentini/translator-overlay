@@ -79,6 +79,20 @@ test("explicação: correção de grafia e texto fora do template", async ({ pag
   await expect(page.locator("#explain .raw")).toHaveText("Só texto solto.");
 });
 
+test("frase não vai ao dicionário e mostra a nota da IA", async ({ page }) => {
+  await show(page);
+  await search(page, "make a decision big");
+
+  await expect(page.getByText("Looking up…")).toHaveCount(0);
+  await expect(page.locator("#dict")).toHaveText("The dictionary only has single words; expressions are explained by the AI.");
+  await fire(page, "explain:chunk", {
+    id: 1,
+    text: "CORRECTION: make a big decision\nNOTE: o adjetivo vem antes do substantivo\nMEANING: (collocation, neutral) tomar uma decisão importante\n",
+  });
+  await expect(page.locator("#explain .note")).toHaveText(["Showing results for “make a big decision”", "o adjetivo vem antes do substantivo"]);
+  await expect(page.locator("#explain li .tag")).toHaveText("collocation, neutral");
+});
+
 test("respostas de buscas antigas são ignoradas", async ({ page }) => {
   await show(page);
   await search(page, "old");
@@ -199,7 +213,14 @@ const settings = {
     explainLength: "short",
     explainLang: "pt",
     uiLang: "en",
+    theme: "system",
     ai: { provider: "ollama", model: "gemma3:4b", baseURL: "", apiKey: "" },
+  },
+  // Como o Go manda (config.ProviderDefaults, campos vazios omitidos).
+  defaults: {
+    ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1" },
+    openai: { baseURL: "https://api.openai.com/v1" },
+    anthropic: { model: "claude-haiku-5-5" },
   },
 };
 
@@ -210,20 +231,28 @@ async function openSettings(page) {
   await fire(page, "settings", settings);
 }
 
+const pane = (page, name) => page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name }).click();
+const pickProvider = (page, value) => page.locator(`input[name="provider"][value="${value}"]`).check();
+
 test("ajustes: carrega, edita e salva", async ({ page }) => {
   await openSettings(page);
   await expect(page.getByLabel("Shortcut")).toHaveValue("Option+Space");
   await expect(page.getByLabel("Model")).toHaveValue("gemma3:4b");
 
   await page.getByLabel("Shortcut").press("Control+Alt+KeyT");
-  await page.getByLabel("Provider").selectOption("anthropic");
-  await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", "claude-haiku-5-5");
-  await page.getByLabel("Model").fill("  claude-haiku-5-5  ");
-  await page.getByRole("radio", { name: "Long" }).check();
+  await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Dark" }).check();
   await expect(page.getByLabel("Log level")).toHaveValue("INFO");
   await page.getByLabel("Log level").selectOption("DEBUG");
   await expect(page.getByLabel("History size")).toHaveValue("10");
   await page.getByLabel("History size").fill("20");
+
+  await pane(page, "What to show");
+  await page.getByRole("radio", { name: "Long" }).check();
+
+  await pane(page, "AI provider");
+  await pickProvider(page, "anthropic");
+  await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", "claude-haiku-5-5");
+  await page.getByLabel("Model").fill("  claude-haiku-5-5  ");
   await page.getByRole("button", { name: "Save" }).click();
 
   expect(await emitted(page, "settings:save")).toEqual([
@@ -235,6 +264,7 @@ test("ajustes: carrega, edita e salva", async ({ page }) => {
         logLevel: "DEBUG",
         historySize: 20,
         explainLength: "long",
+        theme: "dark",
         ai: { provider: "anthropic", model: "claude-haiku-5-5", baseURL: "", apiKey: "" },
       },
     },
@@ -292,22 +322,31 @@ test("ajustes: Cmd+S salva", async ({ page }) => {
 
 test("ajustes: IA desligada desativa as opções de IA", async ({ page }) => {
   await openSettings(page);
+  await pane(page, "What to show");
   await page.getByLabel("AI explanation").uncheck();
-  await expect(page.getByLabel("Provider")).toBeDisabled();
   await expect(page.getByRole("radio", { name: "Long" })).toBeDisabled();
+  await pane(page, "AI provider");
+  await expect(page.locator('input[name="provider"][value="ollama"]')).toBeDisabled();
+  await expect(page.getByLabel("Model")).toBeDisabled();
 });
 
+// Placeholder vem de settings.defaults; sem padrão, o campo aparece como obrigatório.
 for (const tt of [
-  { provider: "ollama", baseURL: true, apiKey: false },
-  { provider: "openai-compatible", baseURL: true, apiKey: true },
-  { provider: "openai", baseURL: true, apiKey: true },
-  { provider: "anthropic", baseURL: false, apiKey: true },
+  { provider: "ollama", baseURL: "http://localhost:11434/v1", apiKey: null, model: "gemma3:4b" },
+  { provider: "openai-compatible", baseURL: "required, e.g. http://localhost:1234/v1", apiKey: "optional", model: "required" },
+  { provider: "openai", baseURL: "https://api.openai.com/v1", apiKey: "required", model: "required" },
+  { provider: "anthropic", baseURL: null, apiKey: "required", model: "claude-haiku-5-5" },
 ]) {
   test(`ajustes: campos visíveis para ${tt.provider}`, async ({ page }) => {
     await openSettings(page);
-    await page.getByLabel("Provider").selectOption(tt.provider);
-    await expect(page.getByLabel("Server URL")).toBeVisible({ visible: tt.baseURL });
-    await expect(page.getByLabel("API key")).toBeVisible({ visible: tt.apiKey });
+    await pane(page, "AI provider");
+    await pickProvider(page, tt.provider);
+    await expect(page.getByLabel("Model")).toHaveAttribute("placeholder", tt.model);
+    await expect(page.getByLabel("Server URL")).toBeVisible({ visible: !!tt.baseURL });
+    if (tt.baseURL) await expect(page.getByLabel("Server URL")).toHaveAttribute("placeholder", tt.baseURL);
+    const apiKey = page.getByLabel("API key", { exact: true });
+    await expect(apiKey).toBeVisible({ visible: !!tt.apiKey });
+    if (tt.apiKey) await expect(apiKey).toHaveAttribute("placeholder", tt.apiKey);
   });
 }
 
@@ -336,11 +375,44 @@ test("ajustes: salva o idioma da interface", async ({ page }) => {
 for (const uiLang of ["en", "pt"]) test(`nada passa da largura da janela (${uiLang})`, async ({ page }) => {
   await show(page, { uiLang });
   await openSettings(page);
-  for (const provider of ["ollama", "openai-compatible", "openai", "anthropic"]) {
-    await page.locator("#sProvider").selectOption(provider);
-    const wide = await page.evaluate(() =>
-      [...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.outerHTML.slice(0, 60)),
-    );
-    expect(wide, provider).toEqual([]);
+  const wide = () => page.evaluate(() =>
+    [...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > innerWidth).map(e => e.outerHTML.slice(0, 60)),
+  );
+  for (const id of ["paneGeneral", "paneShow"]) {
+    await page.locator(`#setNav [data-pane="${id}"]`).click();
+    expect(await wide(), id).toEqual([]);
   }
+  await page.locator('#setNav [data-pane="paneAI"]').click();
+  for (const provider of ["ollama", "openai-compatible", "openai", "anthropic"]) {
+    await pickProvider(page, provider);
+    expect(await wide(), provider).toEqual([]);
+  }
+});
+
+test("tema: claro e escuro fixam o color-scheme; sistema segue o macOS", async ({ page }) => {
+  const scheme = () => page.evaluate(() => document.documentElement.style.colorScheme);
+  for (const [theme, want] of [["dark", "dark"], ["light", "light"], ["system", ""], [undefined, ""]]) {
+    await show(page, { theme });
+    expect(await scheme(), String(theme)).toBe(want);
+  }
+});
+
+test("ajustes: abrem no painel Geral e cada botão troca o painel", async ({ page }) => {
+  await openSettings(page);
+  await expect(page.locator("#paneGeneral")).toBeVisible();
+  await pane(page, "AI provider");
+  await expect(page.locator("#paneAI")).toBeVisible();
+  await expect(page.locator("#paneGeneral")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+Comma");
+  await expect(page.locator("#paneGeneral")).toBeVisible();
+});
+
+test("ajustes: campo inválido em outro painel abre esse painel", async ({ page }) => {
+  await openSettings(page);
+  await page.getByLabel("History size").fill("99");
+  await pane(page, "AI provider");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByLabel("History size")).toBeVisible();
+  expect(await emitted(page, "settings:save")).toEqual([]);
 });

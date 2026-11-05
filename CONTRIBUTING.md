@@ -34,7 +34,7 @@ internal/ui/                       overlay Wails: janela, atalho, ajustes e even
 frontend/                          interface (HTML/CSS/JS puro, sem build)
   index.html                       só a marcação: busca, resultados, ajustes e rodapé
   css/                             tokens.css (variáveis), base.css (peças comuns), um arquivo por tela
-  js/                              ES modules: main.js liga tudo; lookup.js (busca), explain.js (resposta da IA), settings.js (ajustes), i18n.js (textos em inglês e português)
+  js/                              ES modules: main.js liga tudo; lookup.js (busca), explain.js (resposta da IA), settings.js (ajustes), i18n.js (textos em inglês e português), events.js (nomes dos eventos)
 Makefile, make/                    alvos de desenvolvimento, um arquivo por área
 e2e/                               testes da interface com Playwright
 ```
@@ -45,7 +45,7 @@ Para adicionar um fornecedor de IA, crie um adapter que implemente `lookup.LLM`:
 Stream(ctx context.Context, log *slog.Logger, system, user string, onText func(string)) error
 ```
 
-e acrescente um `case` em `NewLLM`, em `internal/bootstrap/llm.go`.
+acrescente a constante em `config.Provider` (e o padrão em `config.ProviderDefaults`, se houver), um `case` em `NewLLM`, em `internal/bootstrap/llm.go`, e a opção em `index.html` e em `providers`, no `settings.js`.
 
 O que muda de um sistema operacional para outro (atalho padrão, controle de mídia) fica em `internal/bootstrap/platform_<so>.go`. A UI recebe tudo pronto pelo struct `ui.Deps` e não conhece nenhuma implementação concreta.
 
@@ -89,6 +89,11 @@ As saídas de log ficam em `internal/bootstrap/logger.go`: hoje só stdout. Para
 - Espaço, raio, tamanho de fonte, cor e altura de controle vêm dos tokens em `frontend/css/tokens.css`. Não escreva `px` ou cor solta nas regras: use um token existente ou crie um novo lá.
 - Todo texto visível fica em `frontend/js/i18n.js`, em `en` e `pt`. No HTML, use `data-i18n` (ou `data-i18n-placeholder`, `-title`, `-aria-label`); no JS, `t("chave")`.
 - Erro que o Go manda para a UI vai como código (`dictCodes`, `aiCodes`, `settingsCodes` em `internal/ui`), e a frase fica no `i18n.js`. O `TestCodesHaveTranslations` falha se faltar a frase.
+
+### Valores fixos
+
+- Valor com conjunto fechado vira tipo com constantes, não string solta: `lookup.Lang`, `lookup.Length`, `config.Provider`.
+- Nome de evento entre Go e frontend fica em `internal/ui/events.go` e em `frontend/js/events.js`. O `TestEventsMatchFrontend` falha se as listas divergirem.
 
 ### Testes
 

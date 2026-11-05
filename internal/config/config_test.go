@@ -45,6 +45,14 @@ func TestLoad(t *testing.T) {
 			want: func() Config { c := Default(); c.LogLevel = slog.LevelWarn; return c }(),
 		},
 		{
+			name: "theme is read",
+			setup: func(t *testing.T, path string) {
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, []byte(`{"theme":"dark"}`), 0o600))
+			},
+			want: func() Config { c := Default(); c.Theme = ThemeDark; return c }(),
+		},
+		{
 			name: "history size is read",
 			setup: func(t *testing.T, path string) {
 				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))

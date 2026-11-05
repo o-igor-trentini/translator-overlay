@@ -1,11 +1,17 @@
 /* Rodapé: dicas de teclado à esquerda, ações à direita. Muda de conteúdo na tela de ajustes. */
-footer { display: flex; padding: var(--space-sm) var(--gutter); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); }
-footer > div, footer .group-inline { display: flex; align-items: center; gap: var(--space-md); }
+footer { display: flex; flex: none; min-height: var(--footer-h); box-sizing: border-box; padding: var(--space-sm) var(--space-lg) var(--space-sm) var(--gutter); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); background: var(--bg); }
+footer > div, footer .group-inline { display: flex; align-items: center; gap: var(--space-lg); }
+footer .group-inline:last-child { gap: var(--space-xs); }
 footer > div { flex: 1; justify-content: space-between; }
-footer button { padding: var(--space-xs) var(--space-sm); border: none; border-radius: var(--radius-md); font: inherit; color: var(--text); background: none; cursor: pointer; }
+footer span:has(kbd) { display: inline-flex; align-items: center; gap: var(--space-sm); }
+footer kbd { margin: 0; }
+footer button { display: inline-flex; align-items: center; gap: var(--space-sm); height: calc(var(--control-h) - var(--space-2xs)); padding: 0 var(--space-sm); border: none; border-radius: var(--radius-md); font-weight: 500; color: var(--text-body); background: none; cursor: pointer; }
 footer button:hover { background: var(--field); }
-footer button kbd { margin: 0 0 0 var(--space-xs); }
-footer .primary { padding-inline: var(--space-lg); font-weight: 600; color: var(--on-accent); background: var(--accent); }
-footer .primary:hover { background: var(--accent); filter: brightness(1.1); }
-footer .primary kbd { color: var(--on-accent); background: #fff3; box-shadow: none; }
+#regen { --mask: var(--icon-refresh); background: var(--field); }
+#regen::before { width: var(--icon-sm); height: var(--icon-sm); }
+#regen:hover { background: var(--field-hover); }
+#settingsBar button { height: var(--control-h); padding: 0 var(--space-md); font-size: var(--text-md); }
+footer .primary { font-weight: 600; color: var(--on-accent); background: var(--accent); }
+footer .primary:hover { background: var(--accent); filter: brightness(1.08); }
+footer .primary kbd { color: var(--on-accent); background: var(--on-accent-soft); box-shadow: none; }
 #settingsErr { margin: 0; color: var(--error); white-space: pre-wrap; }

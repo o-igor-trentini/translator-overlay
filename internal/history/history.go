@@ -17,7 +17,7 @@ type Entry struct {
 	Dict    []lookup.Entry    `json:"dict,omitempty"`    // só resultado encontrado
 	Explain map[string]string `json:"explain,omitempty"` // ExplainKey → texto
 	// DictTr guarda, por idioma, as definições de lookup.Senses(Dict) traduzidas pela IA.
-	DictTr map[string][]string `json:"dictTr,omitempty"`
+	DictTr map[lookup.Lang][]string `json:"dictTr,omitempty"`
 }
 
 // Store mantém tudo na memória e regrava o arquivo inteiro a cada mudança:
@@ -31,7 +31,9 @@ type Store struct {
 
 // ExplainKey identifica uma versão da explicação: o mesmo texto não serve
 // para outro prompt, idioma ou tamanho.
-func ExplainKey(prompt, lang, length string) string { return prompt + "/" + lang + "/" + length }
+func ExplainKey(prompt string, lang lookup.Lang, length lookup.Length) string {
+	return prompt + "/" + string(lang) + "/" + string(length)
+}
 
 // Load devolve um Store vazio quando o arquivo não existe. Arquivo corrompido
 // também dá um Store vazio e utilizável, junto com o erro.
@@ -82,7 +84,7 @@ func (s *Store) Update(word string, fn func(*Entry)) error {
 	}
 	e.DictTr = maps.Clone(e.DictTr)
 	if e.DictTr == nil {
-		e.DictTr = map[string][]string{}
+		e.DictTr = map[lookup.Lang][]string{}
 	}
 	if fn != nil {
 		fn(&e)

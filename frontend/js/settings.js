@@ -1,4 +1,5 @@
 import * as wails from "/wails/runtime.js";
+import { ev } from "./events.js";
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { applyShown, renderRecent } from "./lookup.js";
@@ -9,51 +10,61 @@ export const form = $("settings");
 const err = $("settingsErr");
 let settings = null;
 
-// baseURL null esconde o campo; key diz se a chave é pedida.
-// Valores com "set." são chaves de tradução; os outros aparecem como estão.
+// O macOS 27 usa este atalho para a Siri, e o Wails não consegue registrá-lo.
+const siriShortcut = "Cmd+Shift+Space";
+
+// Chaves iguais às de config.Provider no Go. baseURL false esconde o campo; key
+// null esconde a chave, senão diz se ela é pedida. Modelo e URL padrão vêm do Go
+// (settings.defaults); sem padrão, o campo é obrigatório.
 const providers = {
-  ollama: { model: "gemma3:4b", baseURL: "http://localhost:11434/v1", key: null, hint: "set.hint.ollama" },
-  "openai-compatible": { model: "set.required", baseURL: "set.requiredURL", key: "set.optional", hint: "set.hint.openaiCompatible" },
-  openai: { model: "set.required", baseURL: "https://api.openai.com/v1", key: "set.required", hint: "set.hint.paid" },
-  anthropic: { model: "claude-haiku-5-5", baseURL: null, key: "set.required", hint: "set.hint.paid" },
+  ollama: { baseURL: true, key: null },
+  "openai-compatible": { baseURL: true, key: "set.optional" },
+  openai: { baseURL: true, key: "set.required" },
+  anthropic: { baseURL: false, key: "set.required" },
 };
+
+// Um painel por vez; o botão da barra lateral marca qual está aberto.
+function showPane(id) {
+  for (const p of form.querySelectorAll(".pane")) p.hidden = p.id !== id;
+  for (const b of $("setNav").querySelectorAll("button")) b.setAttribute("aria-current", b.dataset.pane === id);
+}
 
 export function showSettings(on) {
   form.hidden = $("settingsBar").hidden = !on;
-  $("q").hidden = document.querySelector("main").hidden = $("lookupBar").hidden = on;
+  $("search").hidden = document.querySelector("main").hidden = $("lookupBar").hidden = on;
   if (on) {
+    showPane("paneGeneral");
     err.textContent = "";
     Object.assign($("sClearHistory"), { textContent: t("set.clear"), disabled: false });
-    wails.Events.Emit("settings:get");
+    wails.Events.Emit(ev.settingsGet);
   } else $("q").focus();
 }
 
 function providerHints() {
-  const p = providers[$("sProvider").value];
-  const tr = v => v?.startsWith("set.") ? t(v) : v ?? "";
-  $("sModel").placeholder = tr(p.model);
-  $("sBaseURL").placeholder = tr(p.baseURL);
-  $("sAPIKey").placeholder = tr(p.key);
+  const name = form.elements.provider.value, p = providers[name], def = settings?.defaults?.[name] ?? {};
+  $("sModel").placeholder = def.model ?? t("set.required");
+  $("sBaseURL").placeholder = def.baseURL ?? t("set.requiredURL");
+  $("sAPIKey").placeholder = p.key ? t(p.key) : "";
   $("rowBaseURL").hidden = !p.baseURL;
   $("rowAPIKey").hidden = !p.key;
-  $("providerHint").textContent = t(p.hint);
 }
 
 const aiToggled = () => { $("aiOpts").disabled = $("aiGroup").disabled = !$("sAI").checked; };
 
-wails.Events.On("settings", ({ data }) => {
+wails.Events.On(ev.settings, ({ data }) => {
   settings = data;
   const c = data.config;
   $("sShortcut").value = c.shortcut;
   $("sAutostart").checked = data.autostart;
-  $("sHistory").value = c.historySize || 10;
-  $("sLogLevel").value = c.logLevel || "INFO";
+  $("sHistory").value = c.historySize;
+  $("sLogLevel").value = c.logLevel;
   $("sDictionary").checked = c.dictionary;
   $("sAI").checked = c.aiEnabled;
   form.elements.explainLength.value = c.explainLength;
   form.elements.explainLang.value = c.explainLang;
   form.elements.uiLang.value = c.uiLang;
-  $("sProvider").value = c.ai.provider || "ollama";
+  form.elements.theme.value = c.theme || "system";
+  form.elements.provider.value = c.ai.provider || "ollama";
   $("sModel").value = c.ai.model ?? "";
   $("sBaseURL").value = c.ai.baseURL ?? "";
   $("sAPIKey").value = c.ai.apiKey ?? "";
@@ -61,20 +72,23 @@ wails.Events.On("settings", ({ data }) => {
   aiToggled();
 });
 // O Go manda um código; erro sem código traz o texto técnico em detail.
-wails.Events.On("settings:error", ({ data }) => {
+wails.Events.On(ev.settingsError, ({ data }) => {
   err.textContent = data.code ? t("set.err." + data.code) : t("set.err.failed", { detail: data.detail });
 });
-wails.Events.On("settings:saved", ({ data }) => { applyShown(data); showSettings(false); });
+wails.Events.On(ev.settingsSaved, ({ data }) => { applyShown(data); showSettings(false); });
 
-$("sClearHistory").addEventListener("click", () => wails.Events.Emit("history:clear"));
-wails.Events.On("history:cleared", () => {
+$("sClearHistory").addEventListener("click", () => wails.Events.Emit(ev.historyClear));
+wails.Events.On(ev.historyCleared, () => {
   state.recent = [];
   renderRecent();
   $("sClearHistory").textContent = t("set.cleared");
   $("sClearHistory").disabled = true;
 });
 
-$("sProvider").addEventListener("change", providerHints);
+for (const r of form.elements.provider) r.addEventListener("change", providerHints);
+$("setNav").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showPane(b.dataset.pane); });
+// Campo inválido num painel escondido: o navegador não consegue focá-lo, então abre o painel antes.
+form.addEventListener("invalid", e => showPane(e.target.closest(".pane").id), true);
 $("sAI").addEventListener("change", aiToggled);
 form.addEventListener("input", () => { err.textContent = ""; });
 $("gear").addEventListener("click", () => showSettings(true));
@@ -82,8 +96,8 @@ $("sCancel").addEventListener("click", () => showSettings(false));
 form.addEventListener("submit", e => {
   e.preventDefault();
   err.textContent = "";
-  if ($("sShortcut").value === "Cmd+Shift+Space") return err.textContent = t("set.siri");
-  wails.Events.Emit("settings:save", {
+  if ($("sShortcut").value === siriShortcut) return err.textContent = t("set.siri");
+  wails.Events.Emit(ev.settingsSave, {
     autostart: $("sAutostart").checked,
     config: {
       ...settings.config,
@@ -95,7 +109,8 @@ form.addEventListener("submit", e => {
       explainLength: form.elements.explainLength.value,
       explainLang: form.elements.explainLang.value,
       uiLang: form.elements.uiLang.value,
-      ai: { provider: $("sProvider").value, model: $("sModel").value.trim(), baseURL: $("sBaseURL").value.trim(), apiKey: $("sAPIKey").value.trim() },
+      theme: form.elements.theme.value,
+      ai: { provider: form.elements.provider.value, model: $("sModel").value.trim(), baseURL: $("sBaseURL").value.trim(), apiKey: $("sAPIKey").value.trim() },
     },
   });
 });
@@ -115,5 +130,5 @@ $("sShortcut").addEventListener("keydown", e => {
   e.stopPropagation();
   if (!key || !mods.length) return;
   $("sShortcut").value = [...mods, key].join("+");
-  err.textContent = $("sShortcut").value === "Cmd+Shift+Space" ? t("set.siri") : "";
+  err.textContent = $("sShortcut").value === siriShortcut ? t("set.siri") : "";
 });
