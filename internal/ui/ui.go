@@ -204,10 +204,16 @@ func (o *overlay) lookup(req LookupRequest) {
 	log := o.log.With("trace_id", newTraceID(), "req_id", req.ID, "word", word)
 	cached, _ := o.history.Get(word)
 	lang := lookup.NormalizeLang(req.Lang)
-	key := history.ExplainKey(lookup.PromptVersion, lang, cfg.ExplainLength)
+	phrase := lookup.IsPhrase(word)
+	version := lookup.PromptVersion
+	if phrase {
+		version = lookup.PhrasePromptVersion
+	}
+	key := history.ExplainKey(version, lang, cfg.ExplainLength)
 	// Toda busca entra no topo da lista, mesmo antes (ou sem) resultado para guardar.
 	o.saveHistory(log, word, nil)
-	if cfg.Dictionary {
+	// O dicionário não tem frases: elas ficam só com a IA.
+	if cfg.Dictionary && !phrase {
 		// A IA só traduz quando a explicação está ligada: desligada, ela pode nem estar rodando.
 		translate := cfg.AIEnabled && svc.LLM != nil && lang != "en"
 		go o.define(ctx, log.With("op", "define"), svc, req.ID, word, lang, translate, cached)

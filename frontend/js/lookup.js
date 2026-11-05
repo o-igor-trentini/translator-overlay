@@ -39,7 +39,9 @@ function lookup(word, fresh = false) {
   renderRecent();
   const id = ++state.current;
   $("head").replaceChildren(el("span", "word", word), el("span", "phon"));
-  dict.replaceChildren(...(state.features.dictionary ? [el("p", "note", t("dict.loading"))] : []));
+  // Mesma regra de lookup.IsPhrase no Go: frase não vai ao dicionário.
+  const phrase = /\s/.test(word);
+  dict.replaceChildren(...(state.features.dictionary ? [el("p", "note", t(phrase ? "dict.phrase" : "dict.loading"))] : []));
   state.explainText = "", state.explainDone = false;
   explainBox.replaceChildren(...(state.features.ai ? [Object.assign(el("div"), { id: "explain" })] : []));
   if (state.features.ai) renderExplain();

@@ -6,6 +6,7 @@ Aperte o atalho, digite a palavra e veja:
 
 - **Dicionário**: pronúncia, classes gramaticais, definições e exemplos (via [dictionaryapi.dev](https://dictionaryapi.dev)). Com a explicação em português e a IA ligada, a classe e as definições aparecem traduzidas; os exemplos ficam em inglês.
 - **Explicação por IA**: sempre no mesmo formato, com as seções **Meaning** (cada significado com classe gramatical e registro: formal, informal, gíria, britânico ou americano), **Examples** e **Phrases** (expressões comuns). Se a palavra parecer escrita errado, aparece qual foi entendida. A explicação vem em português ou inglês; os exemplos ficam sempre em inglês.
+- **Frases e expressões**: com espaço no meio (`break a leg`), a busca vai só para a IA, no mesmo formato. Ela diz também se a frase não faz sentido ou não soa natural, e mostra a versão correta.
 
 A IA roda **localmente** com o [Ollama](https://ollama.com), sem custo e sem chave de API.
 

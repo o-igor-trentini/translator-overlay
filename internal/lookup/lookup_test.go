@@ -2,6 +2,7 @@ package lookup
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"log/slog"
@@ -30,12 +31,14 @@ func TestExplain(t *testing.T) {
 		length     string
 		wantErr    error
 		wantPrompt string
+		word       string // vazio: "word"
 	}{
 		{name: "nil LLM asks to configure AI", length: "long", wantErr: ErrNoLLM},
 		{name: "long", llm: &fakeLLM{}, lang: "pt", length: "long", wantPrompt: systemPrompt("pt", false)},
 		{name: "short", llm: &fakeLLM{}, lang: "pt", length: "short", wantPrompt: systemPrompt("pt", true)},
 		{name: "unknown length is long", llm: &fakeLLM{}, lang: "en", length: "huge", wantPrompt: systemPrompt("en", false)},
 		{name: "unknown lang falls back to pt", llm: &fakeLLM{}, lang: "xx", length: "short", wantPrompt: systemPrompt("pt", true)},
+		{name: "phrase", llm: &fakeLLM{}, word: "break a leg", lang: "en", length: "long", wantPrompt: phrasePrompt("en", false)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -45,7 +48,11 @@ func TestExplain(t *testing.T) {
 			}
 			var buf bytes.Buffer
 			log := slog.New(slog.NewJSONHandler(&buf, nil)).With("trace_id", "t1")
-			err := svc.Explain(t.Context(), log, "word", tt.lang, tt.length, func(string) {})
+			word, label := cmp.Or(tt.word, "word"), "Word"
+			if tt.word != "" {
+				label = "Expression"
+			}
+			err := svc.Explain(t.Context(), log, word, tt.lang, tt.length, func(string) {})
 			if tt.wantErr != nil {
 				assert.ErrorIs(t, err, tt.wantErr)
 				return
@@ -56,7 +63,7 @@ func TestExplain(t *testing.T) {
 			assert.Equal(t, "t1", rec["trace_id"], "atributos de cima chegam ao LLM")
 			assert.Equal(t, NormalizeLang(tt.lang), rec["lang"])
 			assert.Equal(t, tt.wantPrompt, tt.llm.system)
-			assert.Equal(t, "Word: word\nAnswer in "+langNames[NormalizeLang(tt.lang)]+".", tt.llm.user)
+			assert.Equal(t, label+": "+word+"\nAnswer in "+langNames[NormalizeLang(tt.lang)]+".", tt.llm.user)
 		})
 	}
 }
@@ -87,6 +94,53 @@ func TestSystemPromptTemplate(t *testing.T) {
 			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "um cara gente boa"), "linhas extras só na longa")
 			sample := p[strings.Index(p, "Example answer"):]
 			assert.Equal(t, tt.wantExamples, strings.Count(sample, "EXAMPLE: "))
+		})
+	}
+}
+
+func TestIsPhrase(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   string
+		want bool
+	}{
+		{name: "word", in: "bloke", want: false},
+		{name: "hyphen", in: "well-known", want: false},
+		{name: "apostrophe", in: "don't", want: false},
+		{name: "spaces around a word", in: "  bloke \n", want: false},
+		{name: "phrase", in: "break a leg", want: true},
+		{name: "tab", in: "give\tup", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, IsPhrase(tt.in))
+		})
+	}
+}
+
+func TestPhrasePromptTemplate(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		short      bool
+		wantPhrase bool
+	}{
+		{name: "short", short: true},
+		{name: "long", short: false, wantPhrase: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := phrasePrompt("pt", tt.short)
+			for _, label := range []string{"CORRECTION:", "NOTE:", "MEANING:", "EXAMPLE:"} {
+				assert.Contains(t, p, label)
+			}
+			assert.Equal(t, tt.wantPhrase, strings.Contains(p, "PHRASE:"))
+			assert.Contains(t, p, "(expressão idiomática, informal)", "resposta modelo no idioma pedido")
+			sample := p[strings.Index(p, "Example answer"):]
+			assert.NotContains(t, sample, "CORRECTION:", "resposta modelo sem correção")
 		})
 	}
 }

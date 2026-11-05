@@ -79,6 +79,20 @@ test("explicação: correção de grafia e texto fora do template", async ({ pag
   await expect(page.locator("#explain .raw")).toHaveText("Só texto solto.");
 });
 
+test("frase não vai ao dicionário e mostra a nota da IA", async ({ page }) => {
+  await show(page);
+  await search(page, "make a decision big");
+
+  await expect(page.getByText("Looking up…")).toHaveCount(0);
+  await expect(page.locator("#dict")).toHaveText("The dictionary only has single words; expressions are explained by the AI.");
+  await fire(page, "explain:chunk", {
+    id: 1,
+    text: "CORRECTION: make a big decision\nNOTE: o adjetivo vem antes do substantivo\nMEANING: (collocation, neutral) tomar uma decisão importante\n",
+  });
+  await expect(page.locator("#explain .note")).toHaveText(["Showing results for “make a big decision”", "o adjetivo vem antes do substantivo"]);
+  await expect(page.locator("#explain li .tag")).toHaveText("collocation, neutral");
+});
+
 test("respostas de buscas antigas são ignoradas", async ({ page }) => {
   await show(page);
   await search(page, "old");
