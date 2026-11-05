@@ -77,7 +77,7 @@ func TestCodesHaveTranslations(t *testing.T) {
 
 			for _, code := range tt.codes {
 				// Uma vez em cada idioma, en e pt.
-				assert.Equal(t, 2, strings.Count(string(src), `"`+tt.prefix+code+`"`), code)
+				assert.Equal(t, 2, strings.Count(string(src), `'`+tt.prefix+code+`'`), code)
 			}
 		})
 	}

@@ -13,6 +13,7 @@ window.__wails = {
 export const Events = {
   On(name, cb) {
     (handlers[name] ??= []).push(cb);
+
     return () => {};
   },
   Emit(name, data) {

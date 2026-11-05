@@ -9,8 +9,9 @@ make            # lista os alvos
 make run        # sobe o Ollama, compila e roda o overlay
 make test       # todos os testes
 make test-go    # go vet + wsl (espaçamento) + go test
+make test-js    # Prettier + ESLint no JS, sem alterar nada
 make test-e2e   # testes da interface (Playwright)
-make fmt        # aplica gofmt e o espaçamento do wsl no Go
+make fmt        # formata Go (gofmt + wsl) e JS (Prettier + ESLint)
 ```
 
 Os testes em `e2e/` abrem o `frontend/` no WebKit (o mesmo motor do app no macOS), no tamanho da janela, com um `/wails/runtime.js` falso (`e2e/wails-runtime.js`). O teste simula o Go disparando eventos com `window.__wails.fire` e confere o que a UI emitiu em `window.__wails.emitted`. Não precisam do app, do Wails nem do Ollama.
@@ -62,7 +63,7 @@ As saídas de log ficam em `internal/bootstrap/logger.go`: hoje só stdout. Para
 
 ### Formatação
 
-Vale para Go e JS. O objetivo é separar o código em blocos que se leem de uma vez. No Go, o `make fmt` aplica e o `make test-go` cobra (linter `wsl`); no JS, é à mão.
+Vale para Go e JS. O objetivo é separar o código em blocos que se leem de uma vez. O `make fmt` aplica e o `make test` cobra: no Go, com `gofmt` e o linter `wsl`; no JS, com Prettier (`e2e/.prettierrc.json`: aspas simples, indentação de 2 espaços) e a regra de espaçamento do ESLint (`e2e/eslint.config.js`). As ferramentas do JS ficam no `e2e/` porque é o único lugar com npm.
 
 - Linha em branco antes e depois de cada bloco (`if`, `for`, `switch`, `select`, função anônima de várias linhas), salvo quando ele abre ou fecha o escopo.
 - Declarações seguidas ficam juntas, sem linha em branco entre elas, e separadas do resto por uma linha em branco.

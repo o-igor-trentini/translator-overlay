@@ -47,7 +47,7 @@ func TestEventsMatchFrontend(t *testing.T) {
 	require.NoError(t, err)
 
 	var jsNames []string
-	for _, m := range regexp.MustCompile(`:\s*"([^"]+)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`:\s*'([^']+)'`).FindAllStringSubmatch(string(src), -1) {
 		jsNames = append(jsNames, m[1])
 	}
 
