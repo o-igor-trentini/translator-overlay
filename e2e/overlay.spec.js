@@ -74,7 +74,7 @@ test("explicação: correção de grafia e texto fora do template", async ({ pag
   await fire(page, "explain:chunk", { id: 3, text: "Só texto solto." });
   await expect(page.locator("#explain")).toHaveText("Explaining…");
   await fire(page, "explain:end", { id: 3 });
-  await expect(page.locator("#explain")).toHaveText("Só texto solto.");
+  await expect(page.locator("#explain .raw")).toHaveText("Só texto solto.");
 });
 
 test("respostas de buscas antigas são ignoradas", async ({ page }) => {
@@ -117,6 +117,42 @@ test("falha da explicação mostra aviso amigável e tenta de novo", async ({ pa
   await expect(page.getByLabel("Word to look up")).toBeFocused();
 });
 
+test("histórico aparece com o campo vazio e busca a palavra", async ({ page }) => {
+  await show(page, { history: ["run", "serendipity"] });
+  const recent = page.getByRole("navigation", { name: "Recent words" });
+  await expect(recent.getByRole("button")).toHaveText(["run", "serendipity"]);
+
+  await page.getByLabel("Word to look up").fill("x");
+  await expect(recent.getByRole("button")).toHaveCount(0);
+  await page.getByLabel("Word to look up").fill("");
+
+  // ↓ sai do campo para a lista; Enter no item busca.
+  await page.getByLabel("Word to look up").press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(recent.getByRole("button", { name: "serendipity" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  expect(await emitted(page, "lookup")).toEqual([{ id: 1, word: "serendipity", lang: "pt" }]);
+  await expect(page.getByLabel("Word to look up")).toHaveValue("serendipity");
+  await expect(recent.getByRole("button")).toHaveCount(0);
+  await expect(page.locator("#head .word")).toHaveText("serendipity");
+});
+
+test("Regenerate pede uma explicação nova", async ({ page }) => {
+  await show(page);
+  await search(page, "word");
+  await fire(page, "explain:chunk", { id: 1, text: "MEANING: palavra" });
+  await expect(page.getByRole("button", { name: "Regenerate" })).toHaveCount(0);
+  await fire(page, "explain:end", { id: 1 });
+
+  await page.getByRole("button", { name: "Regenerate" }).click();
+  expect(await emitted(page, "lookup")).toEqual([
+    { id: 1, word: "word", lang: "pt" },
+    { id: 2, word: "word", lang: "pt", fresh: true },
+  ]);
+  await expect(page.locator("#explain")).toHaveText("Explaining…");
+});
+
 test("seções desligadas não aparecem", async ({ page }) => {
   await show(page, { dictionary: false, ai: false });
   await search(page, "word");
@@ -148,6 +184,7 @@ const settings = {
   config: {
     shortcut: "Option+Space",
     logLevel: "INFO",
+    historySize: 10,
     dictionary: true,
     aiEnabled: true,
     explainLength: "short",
@@ -175,6 +212,8 @@ test("ajustes: carrega, edita e salva", async ({ page }) => {
   await page.getByRole("radio", { name: "Long" }).check();
   await expect(page.getByLabel("Log level")).toHaveValue("INFO");
   await page.getByLabel("Log level").selectOption("DEBUG");
+  await expect(page.getByLabel("History size")).toHaveValue("10");
+  await page.getByLabel("History size").fill("20");
   await page.getByRole("button", { name: "Save" }).click();
 
   expect(await emitted(page, "settings:save")).toEqual([
@@ -184,6 +223,7 @@ test("ajustes: carrega, edita e salva", async ({ page }) => {
         ...settings.config,
         shortcut: "Ctrl+Option+T",
         logLevel: "DEBUG",
+        historySize: 20,
         explainLength: "long",
         ai: { provider: "anthropic", model: "claude-haiku-5-5", baseURL: "", apiKey: "" },
       },
@@ -193,6 +233,18 @@ test("ajustes: carrega, edita e salva", async ({ page }) => {
   await fire(page, "settings:saved", { lang: "pt", dictionary: true, ai: true });
   await expect(page.locator("#settings")).toBeHidden();
   await expect(page.getByLabel("Word to look up")).toBeFocused();
+});
+
+test("ajustes: limpar histórico esvazia a lista", async ({ page }) => {
+  await show(page, { history: ["run"] });
+  await openSettings(page);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  expect(await emitted(page, "history:clear")).toHaveLength(1);
+
+  await fire(page, "history:cleared");
+  await expect(page.getByRole("button", { name: "Cleared" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("navigation", { name: "Recent words" }).getByRole("button")).toHaveCount(0);
 });
 
 test("ajustes: erro do Go aparece e o painel continua aberto", async ({ page }) => {

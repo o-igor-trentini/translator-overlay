@@ -27,6 +27,7 @@ internal/adapters/openaicompat/    LLM → Ollama, LM Studio, llama.cpp, OpenAI
 internal/adapters/anthropic/       LLM → Claude
 internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS)
 internal/config/                   leitura e gravação do config.json
+internal/history/                  histórico e cache das buscas (history.json)
 internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
 frontend/index.html                interface (HTML/JS puro, sem build)
 Makefile, make/                    alvos de desenvolvimento, um arquivo por área

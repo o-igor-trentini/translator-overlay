@@ -70,6 +70,12 @@ Limitações:
 - Vídeos sem som não são pausados.
 - A tecla de mídia vai para o último app que tocou mídia. Se for uma música de fundo (Spotify, Music), é ela que pausa.
 
+### Histórico
+
+Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa delas ou use `↓`/`↑` e `Enter`. Uma palavra que já está no histórico responde na hora, sem consultar o dicionário nem a IA. A explicação é guardada por idioma e tamanho: trocar PT/EN gera e guarda outra. O botão **Regenerate** pede uma explicação nova e substitui a salva.
+
+O histórico fica em `~/Library/Application Support/translator-overlay/history.json`. Para apagá-lo, use **Clear history** nos ajustes.
+
 A primeira busca depois de um tempo parado pode levar alguns segundos, porque o Ollama precisa carregar o modelo na memória.
 
 ## Configuração
@@ -80,6 +86,7 @@ Tudo é configurado na tela de ajustes do overlay (`Cmd+,` ou **Settings**), e a
 |---|---|
 | Atalho | `Option+Space` no macOS, `Ctrl+Shift+Space` nos outros sistemas (ainda não testados). Clique no campo e aperte a combinação; evite `Cmd+Shift+Space`, que no macOS 27 aciona a Siri |
 | Iniciar com o computador | desligado |
+| Tamanho do histórico (palavras guardadas, de 1 a 50) | 10 |
 | Nível de log (o que o app escreve no log: só erros, avisos, normal ou debug) | normal |
 | Busca no dicionário | ligada |
 | Explicação por IA | ligada |

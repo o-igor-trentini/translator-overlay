@@ -20,7 +20,8 @@ type Config struct {
 	AI            AI     `json:"ai"`
 	// Vai e volta do JSON como "DEBUG", "INFO", "WARN" ou "ERROR"; o zero é INFO,
 	// então arquivos antigos sem o campo continuam em INFO.
-	LogLevel slog.Level `json:"logLevel"`
+	LogLevel    slog.Level `json:"logLevel"`
+	HistorySize int        `json:"historySize"` // palavras guardadas no histórico, de 1 a 50
 }
 
 // AI selects the LLM adapter; see NewLLM in internal/bootstrap for the providers.
@@ -41,7 +42,7 @@ func Path() (string, error) {
 
 // Default is the config before the user changes anything.
 func Default() Config {
-	return Config{ExplainLang: "pt", ExplainLength: "long", Dictionary: true, AIEnabled: true, AI: AI{Provider: "ollama"}}
+	return Config{ExplainLang: "pt", ExplainLength: "long", Dictionary: true, AIEnabled: true, AI: AI{Provider: "ollama"}, HistorySize: 10}
 }
 
 // Load returns Default when no file exists yet; fields missing from the file keep their defaults.

@@ -15,6 +15,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"translator-overlay/internal/config"
+	"translator-overlay/internal/history"
 	"translator-overlay/internal/lookup"
 )
 
@@ -22,6 +23,8 @@ type LookupRequest struct {
 	ID   int    `json:"id"`
 	Word string `json:"word"`
 	Lang string `json:"lang"`
+	// Fresh pede uma explicação nova no lugar da que está no histórico.
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 type DictResult struct {
@@ -48,9 +51,10 @@ type Settings struct {
 
 // Shown tells the search view which sections are on.
 type Shown struct {
-	Lang       string `json:"lang"`
-	Dictionary bool   `json:"dictionary"`
-	AI         bool   `json:"ai"`
+	Lang       string   `json:"lang"`
+	Dictionary bool     `json:"dictionary"`
+	AI         bool     `json:"ai"`
+	History    []string `json:"history"` // mais recente primeiro
 }
 
 func init() {
@@ -69,6 +73,7 @@ type overlay struct {
 	log      *slog.Logger
 	logLevel *slog.LevelVar
 	app      *application.App
+	history  *history.Store
 	newLLM   func(config.AI) (lookup.LLM, error)
 	toggle   func()
 
@@ -83,7 +88,7 @@ type overlay struct {
 func (o *overlay) shown() Shown {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return Shown{Lang: o.cfg.ExplainLang, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled}
+	return Shown{Lang: o.cfg.ExplainLang, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
 }
 
 // newTraceID identifica uma operação (um lookup, uma gravação de ajustes) em
@@ -114,6 +119,9 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	}
 	if c.Shortcut == "" {
 		return errors.New("pick a shortcut")
+	}
+	if c.HistorySize < 1 || c.HistorySize > 50 {
+		return errors.New("history size must be between 1 and 50")
 	}
 	c.ExplainLang = lookup.NormalizeLang(c.ExplainLang)
 
@@ -152,6 +160,11 @@ func (o *overlay) saveSettings(log *slog.Logger, s Settings) error {
 	o.cfg, o.svc = c, svc
 	o.mu.Unlock()
 	o.logLevel.Set(c.LogLevel)
+	if c.HistorySize != old.HistorySize {
+		if err := o.history.SetLimit(c.HistorySize); err != nil {
+			log.Warn("save history failed", "err", err)
+		}
+	}
 	if err := c.Save(); err != nil {
 		return err
 	}
@@ -174,32 +187,68 @@ func (o *overlay) lookup(req LookupRequest) {
 	o.mu.Unlock()
 
 	log := o.log.With("trace_id", newTraceID(), "req_id", req.ID, "word", word)
+	cached, _ := o.history.Get(word)
+	key := history.ExplainKey(lookup.NormalizeLang(req.Lang), cfg.ExplainLength)
+	// Toda busca entra no topo da lista, mesmo antes (ou sem) resultado para guardar.
+	o.saveHistory(log, word, nil)
 	if cfg.Dictionary {
-		go o.define(ctx, log.With("op", "define"), svc, req.ID, word)
+		go o.define(ctx, log.With("op", "define"), svc, req.ID, word, cached.Dict)
 	}
 	if cfg.AIEnabled {
-		go o.explain(ctx, log.With("op", "explain", "provider", cfg.AI.Provider), svc, req, word, cfg.ExplainLength)
+		text := cached.Explain[key]
+		if req.Fresh {
+			text = ""
+		}
+		go o.explain(ctx, log.With("op", "explain", "provider", cfg.AI.Provider), svc, req, word, cfg.ExplainLength, key, text)
 	}
 }
 
-func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word string) {
+func (o *overlay) saveHistory(log *slog.Logger, word string, fn func(*history.Entry)) {
+	if err := o.history.Update(word, fn); err != nil {
+		log.Warn("save history failed", "err", err)
+	}
+}
+
+// define usa cached quando a palavra já está no histórico.
+func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word string, cached []lookup.Entry) {
+	if cached != nil {
+		log.Debug("cache hit")
+		o.app.Event.Emit("dict:result", DictResult{ID: id, Entries: cached})
+		return
+	}
 	entries, err := svc.Define(ctx, log, word)
 	res := DictResult{ID: id, Entries: entries}
 	if err != nil && ctx.Err() == nil {
 		log.Error("lookup failed", "err", err)
 		res.Error = friendly(err, dictMessages)
 	}
+	if err == nil && len(entries) > 0 {
+		o.saveHistory(log, word, func(e *history.Entry) { e.Dict = entries })
+	}
 	o.app.Event.Emit("dict:result", res)
 }
 
-func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word, length string) {
-	err := svc.Explain(ctx, log, word, req.Lang, length, func(text string) {
-		o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: text})
+// explain usa cached quando não está vazio; senão gera e guarda o texto.
+func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word, length, key, cached string) {
+	if cached != "" {
+		log.Debug("cache hit")
+		o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: cached})
+		o.app.Event.Emit("explain:end", ExplainEnd{ID: req.ID})
+		return
+	}
+	var text strings.Builder
+	err := svc.Explain(ctx, log, word, req.Lang, length, func(chunk string) {
+		text.WriteString(chunk)
+		o.app.Event.Emit("explain:chunk", ExplainChunk{ID: req.ID, Text: chunk})
 	})
 	end := ExplainEnd{ID: req.ID}
 	if err != nil && ctx.Err() == nil {
 		log.Error("lookup failed", "err", err)
 		end.Error = friendly(err, aiMessages)
+	}
+	// Busca cancelada ou com erro não grava texto pela metade.
+	if err == nil && text.Len() > 0 {
+		o.saveHistory(log, word, func(e *history.Entry) { e.Explain[key] = text.String() })
 	}
 	o.app.Event.Emit("explain:end", end)
 }
@@ -221,6 +270,7 @@ type Deps struct {
 	Service  lookup.Service // LLM may be nil when the AI config is invalid
 	NewLLM   func(config.AI) (lookup.LLM, error)
 	Player   Player
+	History  *history.Store
 	Config   config.Config // Shortcut is a Wails accelerator, e.g. "Option+Space"
 	// DefaultShortcut replaces Config.Shortcut when the OS rejects it, so a bad
 	// saved shortcut can still be fixed from the settings view.
@@ -239,7 +289,7 @@ func Run(d Deps) error {
 		},
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(d.Assets)},
 	})
-	o := &overlay{log: d.Log, logLevel: d.LogLevel, app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM}
+	o := &overlay{log: d.Log, logLevel: d.LogLevel, app: app, svc: d.Service, cfg: d.Config, newLLM: d.NewLLM, history: d.History}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:           "Translator Overlay",
@@ -291,6 +341,16 @@ func Run(d Deps) error {
 	app.Event.On("lookup", func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
 	app.Event.On("config:lang", func(e *application.CustomEvent) { o.setLang(e.Data.(string)) })
 	app.Event.On("settings:get", func(*application.CustomEvent) { app.Event.Emit("settings", o.settings()) })
+	app.Event.On("history:clear", func(*application.CustomEvent) {
+		log := d.Log.With("trace_id", newTraceID(), "op", "clear_history")
+		if err := o.history.Clear(); err != nil {
+			log.Error("clear history failed", "err", err)
+			app.Event.Emit("settings:error", "Couldn't clear the history. Try again.")
+			return
+		}
+		log.Info("history cleared")
+		app.Event.Emit("history:cleared")
+	})
 	app.Event.On("settings:save", func(e *application.CustomEvent) {
 		log := d.Log.With("trace_id", newTraceID(), "op", "save_settings")
 		if err := o.saveSettings(log, e.Data.(Settings)); err != nil {

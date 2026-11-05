@@ -44,6 +44,14 @@ func TestLoad(t *testing.T) {
 			},
 			want: func() Config { c := Default(); c.LogLevel = slog.LevelWarn; return c }(),
 		},
+		{
+			name: "history size is read",
+			setup: func(t *testing.T, path string) {
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, []byte(`{"historySize":25}`), 0o600))
+			},
+			want: func() Config { c := Default(); c.HistorySize = 25; return c }(),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

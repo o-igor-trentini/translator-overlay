@@ -51,8 +51,14 @@
   .note { margin: var(--space-sm) 0 0; color: var(--muted); }
   /* Falha de integração: frase amigável vinda do Go e um jeito rápido de tentar de novo. */
   .alert { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-md); background: var(--error-bg); }
-  .alert button { flex: none; height: var(--control-h); padding: 0 var(--space-md); border: none; border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); color: var(--text); background: var(--field); cursor: pointer; }
-  .alert button:hover { background: var(--track); }
+  .alert button, .action { flex: none; height: var(--control-h); padding: 0 var(--space-md); border: none; border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); color: var(--text); background: var(--field); cursor: pointer; }
+  .alert button:hover, .action:hover { background: var(--track); }
+  .action { margin-top: var(--space-md); }
+  .row .action { margin-top: 0; }
+  /* Histórico: aparece com o campo vazio, um botão por palavra. */
+  #recent .list > li + li { margin-top: 0; }
+  #recent button { display: block; width: 100%; padding: var(--space-xs) var(--space-sm); border: none; border-radius: var(--radius-md); font: inherit; text-align: left; color: inherit; background: none; cursor: pointer; }
+  #recent button:hover, #recent button:focus-visible { background: var(--field); }
 
   /* Rodapé: dicas de teclado à esquerda, ações à direita. Muda de conteúdo na tela de ajustes. */
   footer { display: flex; padding: var(--space-sm) var(--gutter); border-top: 1px solid var(--line); font-size: var(--text-sm); color: var(--muted); }
@@ -99,6 +105,7 @@
 <body>
 <input id="q" placeholder="Type a word…" autofocus autocomplete="off" spellcheck="false" aria-label="Word to look up">
 <main>
+  <nav id="recent" aria-label="Recent words"></nav>
   <div id="head"></div>
   <section id="dict"></section>
   <section id="explainBox"></section>
@@ -107,6 +114,8 @@
   <h2>General</h2>
   <div class="group">
     <label class="row"><span>Shortcut<small>Click, then press the new keys</small></span><input id="sShortcut" readonly placeholder="Press keys…"></label>
+    <label class="row"><span>History size<small>Recent words kept for instant answers (1–50)</small></span><input type="number" id="sHistory" min="1" max="50" required></label>
+    <div class="row"><span>Clear history<small id="clearHint">Removes the recent words and their saved answers</small></span><button type="button" class="action" id="sClearHistory" aria-describedby="clearHint">Clear</button></div>
     <label class="row"><span>Open at login</span><input type="checkbox" role="switch" class="switch" id="sAutostart"></label>
     <div class="row"><span><label for="sLogLevel">Log level</label><small id="logLevelHint">How much the app writes to its log</small></span><select id="sLogLevel" aria-describedby="logLevelHint">
       <option value="ERROR">Errors only</option>
@@ -157,7 +166,7 @@
   const $ = id => document.getElementById(id);
   const q = $("q"), dict = $("dict"), explainBox = $("explainBox");
   let current = 0, lastWord = "", lang = "pt", features = { dictionary: true, ai: true }, settings = null;
-  let explainText = "", explainDone = false;
+  let explainText = "", explainDone = false, recent = [];
 
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || "", textContent: text || "" });
   function alertBox(message) {
@@ -174,21 +183,41 @@
     for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", b.dataset.lang === lang);
   }
 
-  function lookup(word) {
+  // Com o campo vazio, a lista do histórico toma o lugar do resultado.
+  function renderRecent() {
+    const on = !q.value.trim() && recent.length > 0;
+    const items = recent.map(w => {
+      const b = el("button", "", w);
+      b.type = "button";
+      b.addEventListener("click", () => { q.value = w; lookup(w); q.focus(); });
+      const li = el("li");
+      li.append(b);
+      return li;
+    });
+    $("recent").replaceChildren(...(on ? [el("h2", "", "Recent"), listOf(items)] : []));
+    for (const id of ["head", "dict", "explainBox"]) $(id).hidden = on;
+  }
+
+  // fresh pede ao Go uma explicação nova no lugar da guardada no histórico.
+  function lookup(word, fresh = false) {
     lastWord = word;
+    recent = [word, ...recent.filter(w => w.toLowerCase() !== word.toLowerCase())];
+    renderRecent();
     current++;
     $("head").replaceChildren(el("span", "word", word), el("span", "phon"));
     dict.replaceChildren(...(features.dictionary ? [el("p", "note", "Looking up…")] : []));
     explainText = "", explainDone = false;
     explainBox.replaceChildren(...(features.ai ? [Object.assign(el("div"), { id: "explain" })] : []));
     if (features.ai) renderExplain();
-    wails.Events.Emit("lookup", { id: current, word, lang });
+    wails.Events.Emit("lookup", { id: current, word, lang, ...(fresh && { fresh }) });
   }
 
   function applyShown(s) {
     features = { dictionary: s.dictionary, ai: s.ai };
     setLang(s.lang);
     $("langBar").hidden = !s.ai;
+    recent = s.history ?? [];
+    renderRecent();
   }
 
   wails.Events.On("overlay:shown", ({ data }) => { applyShown(data); showSettings(false); q.focus(); q.select(); });
@@ -255,7 +284,11 @@
     if (data.id !== current) return;
     explainDone = true;
     renderExplain();
-    if (data.error) $("explain").append(el("h2", "", "AI explanation"), alertBox(data.error));
+    if (data.error) return $("explain").append(el("h2", "", "AI explanation"), alertBox(data.error));
+    if (!explainText.trim()) return;
+    const regen = el("button", "action", "Regenerate");
+    regen.addEventListener("click", () => { lookup(lastWord, true); q.focus(); });
+    $("explain").append(regen);
   });
 
 
@@ -279,7 +312,11 @@
   function showSettings(on) {
     form.hidden = $("settingsBar").hidden = !on;
     q.hidden = document.querySelector("main").hidden = $("lookupBar").hidden = on;
-    if (on) { err.textContent = ""; wails.Events.Emit("settings:get"); } else q.focus();
+    if (on) {
+      err.textContent = "";
+      Object.assign($("sClearHistory"), { textContent: "Clear", disabled: false });
+      wails.Events.Emit("settings:get");
+    } else q.focus();
   }
   function providerHints() {
     const p = providers[$("sProvider").value];
@@ -296,6 +333,7 @@
     const c = data.config;
     $("sShortcut").value = c.shortcut;
     $("sAutostart").checked = data.autostart;
+    $("sHistory").value = c.historySize || 10;
     $("sLogLevel").value = c.logLevel || "INFO";
     $("sDictionary").checked = c.dictionary;
     $("sAI").checked = c.aiEnabled;
@@ -309,6 +347,13 @@
     aiToggled();
   });
   wails.Events.On("settings:error", ({ data }) => { err.textContent = data; });
+  $("sClearHistory").addEventListener("click", () => wails.Events.Emit("history:clear"));
+  wails.Events.On("history:cleared", () => {
+    recent = [];
+    renderRecent();
+    $("sClearHistory").textContent = "Cleared";
+    $("sClearHistory").disabled = true;
+  });
   wails.Events.On("settings:saved", ({ data }) => { applyShown(data); showSettings(false); });
   $("sProvider").addEventListener("change", providerHints);
   $("sAI").addEventListener("change", aiToggled);
@@ -325,6 +370,7 @@
         ...settings.config,
         shortcut: $("sShortcut").value,
         logLevel: $("sLogLevel").value,
+        historySize: Number($("sHistory").value),
         dictionary: $("sDictionary").checked,
         aiEnabled: $("sAI").checked,
         explainLength: form.elements.explainLength.value,
@@ -352,7 +398,18 @@
     err.textContent = $("sShortcut").value === "Cmd+Shift+Space" ? siri : "";
   });
 
-  q.addEventListener("keydown", e => { if (e.key === "Enter" && q.value.trim()) lookup(q.value.trim()); });
+  q.addEventListener("keydown", e => {
+    if (e.key === "Enter" && q.value.trim()) lookup(q.value.trim());
+    if (e.key === "ArrowDown") { e.preventDefault(); $("recent").querySelector("button")?.focus(); }
+  });
+  q.addEventListener("input", renderRecent);
+  $("recent").addEventListener("keydown", e => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const buttons = [...$("recent").querySelectorAll("button")], i = buttons.indexOf(document.activeElement);
+    const next = buttons[i + (e.key === "ArrowDown" ? 1 : -1)];
+    next ? next.focus() : e.key === "ArrowUp" && q.focus();
+  });
   addEventListener("keydown", e => {
     if (e.key === "Escape") form.hidden ? wails.Events.Emit("overlay:hide") : showSettings(false);
     if (e.metaKey && e.key === ",") { e.preventDefault(); showSettings(form.hidden); }

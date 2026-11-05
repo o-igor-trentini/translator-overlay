@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"path/filepath"
 
 	"translator-overlay/internal/adapters/dictionaryapi"
 	"translator-overlay/internal/config"
+	"translator-overlay/internal/history"
 	"translator-overlay/internal/lookup"
 	"translator-overlay/internal/ui"
 )
@@ -46,6 +48,14 @@ func build(log *slog.Logger, level *slog.LevelVar, assets fs.FS) (ui.Deps, error
 	if err != nil {
 		log.Warn("AI disabled until fixed in settings", "provider", cfg.AI.Provider, "err", err)
 	}
+	cfgPath, err := config.Path()
+	if err != nil {
+		return ui.Deps{}, fmt.Errorf("history path: %w", err)
+	}
+	hist, err := history.Load(filepath.Join(filepath.Dir(cfgPath), "history.json"), cfg.HistorySize)
+	if err != nil {
+		log.Warn("history reset", "err", err)
+	}
 	plat := newPlatform(log)
 	cfg.Shortcut = cmp.Or(cfg.Shortcut, plat.defaultShortcut)
 	return ui.Deps{
@@ -56,6 +66,7 @@ func build(log *slog.Logger, level *slog.LevelVar, assets fs.FS) (ui.Deps, error
 		NewLLM:   NewLLM,
 		Player:   plat.player,
 		Config:   cfg,
+		History:  hist,
 
 		DefaultShortcut: plat.defaultShortcut,
 	}, nil
