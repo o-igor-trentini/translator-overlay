@@ -100,17 +100,27 @@ func (o *overlay) setLang(lang string) {
 	}
 }
 
-// Run shows nothing until shortcut is pressed, then toggles the overlay.
-func Run(assets fs.FS, svc lookup.Service, player Player, cfg config.Config, shortcut string) error {
+// Deps is everything the overlay needs; the bootstrap package builds it.
+type Deps struct {
+	Assets   fs.FS
+	Service  lookup.Service
+	Player   Player
+	Config   config.Config
+	Shortcut string // Wails accelerator, e.g. "Option+Space"
+}
+
+// Run shows nothing until d.Shortcut is pressed, then toggles the overlay.
+func Run(d Deps) error {
+	player, shortcut := d.Player, d.Shortcut
 	app := application.New(application.Options{
 		Name: "Translator Overlay",
 		Mac: application.MacOptions{
 			// No Dock icon; keeps the fullscreen app as the active one.
 			ActivationPolicy: application.ActivationPolicyAccessory,
 		},
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(d.Assets)},
 	})
-	o := &overlay{app: app, svc: svc, cfg: cfg}
+	o := &overlay{app: app, svc: d.Service, cfg: d.Config}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:           "Translator Overlay",
