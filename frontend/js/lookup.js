@@ -76,6 +76,21 @@ function speakButton(text, audio) {
   return b;
 }
 
+const saved = word => state.vocab.some(w => sameWord(w, word));
+
+// A estrela mostra o que o Go confirmou (ev.vocab), não só o clique.
+function saveButton(word) {
+  const b = el('button', 'icon');
+
+  b.id = 'save';
+  b.type = 'button';
+  b.ariaLabel = b.title = t('lookup.save');
+  b.ariaPressed = saved(word);
+  b.addEventListener('click', () => wails.Events.Emit(ev.vocabToggle, { word, on: !saved(word) }));
+
+  return b;
+}
+
 const loading = () => state.pending.dict || state.pending.ai;
 // Mesma regra de lookup.IsPhrase no Go: frase não vai ao dicionário.
 const isPhrase = word => /\s/.test(word);
@@ -139,7 +154,12 @@ function finish() {
 
   const shown = dictData?.word || word;
 
-  $('head').replaceChildren(el('span', 'word', shown), el('span', 'phon', dictData?.phonetic ?? ''), speakButton(shown, dictData?.audio));
+  $('head').replaceChildren(
+    el('span', 'word', shown),
+    el('span', 'phon', dictData?.phonetic ?? ''),
+    speakButton(shown, dictData?.audio),
+    saveButton(word),
+  );
 
   if (state.features.dictionary) renderDict(word, dictData ?? {});
 
@@ -170,6 +190,7 @@ export function applyShown(s) {
   state.lang = s.lang;
   setUILang(s.uiLang);
   state.recent = s.history ?? [];
+  state.vocab = s.vocab ?? [];
   renderRecent();
 }
 
@@ -192,6 +213,13 @@ wails.Events.On(ev.explainEnd, ({ data }) => {
   state.explainEnd = data;
   state.pending.ai = false;
   finish();
+});
+
+wails.Events.On(ev.vocab, ({ data }) => {
+  state.vocab = data ?? [];
+
+  const b = $('save');
+  if (b) b.ariaPressed = saved(state.lastWord);
 });
 
 $('regen').addEventListener('click', () => {

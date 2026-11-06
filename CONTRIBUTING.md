@@ -30,7 +30,7 @@ internal/adapters/anthropic/       LLM → Claude
 internal/adapters/mediakey/        Player → tecla de mídia + CoreAudio (macOS)
 internal/adapters/httpstatus/      status HTTP → tipo de erro do lookup, usado pelos adapters
 internal/config/                   leitura e gravação do config.json
-internal/history/                  histórico e cache das buscas (history.json)
+internal/history/                  histórico e cache das buscas (history.json); o vocabulário (vocabulary.json) usa o mesmo Store, sem limite
 internal/jsonfile/                 leitura e gravação dos arquivos JSON (config e histórico)
 internal/ui/                       overlay Wails: janela, atalho, ajustes e eventos
 frontend/                          interface (HTML/CSS/JS puro, sem build)

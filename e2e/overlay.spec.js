@@ -418,6 +418,51 @@ test('ajustes: limpar histórico esvazia a lista', async ({ page }) => {
   await expect(page.getByRole('navigation', { name: 'Recent words' }).getByRole('button')).toHaveCount(0);
 });
 
+test('vocabulário: a estrela salva e tira a palavra, seguindo o que o Go confirma', async ({ page }) => {
+  await show(page);
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result });
+  await explainEnd(page, 1, 'MEANING: acaso');
+
+  const star = page.getByRole('button', { name: 'Save to vocabulary' });
+
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await star.click();
+  expect(await emitted(page, 'vocab:toggle')).toEqual([{ word: 'serendipity', on: true }]);
+  await expect(star).toHaveAttribute('aria-pressed', 'false'); // só muda quando o Go confirma
+
+  await fire(page, 'vocab', ['serendipity']);
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await star.click();
+  expect((await emitted(page, 'vocab:toggle')).at(-1)).toEqual({ word: 'serendipity', on: false });
+});
+
+test('vocabulário: palavra já salva abre com a estrela marcada', async ({ page }) => {
+  await show(page, { vocab: ['Serendipity'] });
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result });
+  await explainEnd(page, 1, 'MEANING: acaso');
+  await expect(page.getByRole('button', { name: 'Save to vocabulary' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('ajustes: exporta o vocabulário para o Anki', async ({ page }) => {
+  await show(page, { vocab: ['run', 'bloke'] });
+  await openSettings(page);
+  await expect(page.locator('#vocabHint')).toHaveText('Words saved with ★: 2. Exports a file for Anki to Downloads');
+  await page.getByRole('button', { name: 'Export' }).click();
+  expect(await emitted(page, 'vocab:export')).toHaveLength(1);
+
+  await fire(page, 'vocab:exported', { path: '/Users/me/Downloads/translator-overlay-vocabulary.txt', count: 2 });
+  await expect(page.getByRole('button', { name: 'Exported' })).toBeDisabled();
+  await expect(page.locator('#vocabHint')).toContainText('/Users/me/Downloads/translator-overlay-vocabulary.txt');
+});
+
+test('ajustes: sem vocabulário, exportar fica desligado', async ({ page }) => {
+  await show(page);
+  await openSettings(page);
+  await expect(page.getByRole('button', { name: 'Export' })).toBeDisabled();
+});
+
 test('ajustes: erro do Go aparece e o painel continua aberto', async ({ page }) => {
   await openSettings(page);
   await page.getByRole('button', { name: 'Save' }).click();

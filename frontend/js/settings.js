@@ -43,6 +43,8 @@ export function showSettings(on) {
   showPane('paneGeneral');
   err.textContent = '';
   Object.assign($('sClearHistory'), { textContent: t('set.clear'), disabled: false });
+  Object.assign($('sExportVocab'), { textContent: t('set.export'), disabled: !state.vocab.length });
+  $('vocabHint').textContent = t('set.vocabHint', { count: state.vocab.length });
   wails.Events.Emit(ev.settingsGet);
 }
 
@@ -101,6 +103,14 @@ wails.Events.On(ev.historyCleared, () => {
   renderRecent();
   $('sClearHistory').textContent = t('set.cleared');
   $('sClearHistory').disabled = true;
+});
+
+$('sExportVocab').addEventListener('click', () => wails.Events.Emit(ev.vocabExport));
+
+wails.Events.On(ev.vocabExported, ({ data }) => {
+  $('vocabHint').textContent = t('set.vocabExported', { path: data.path });
+  $('sExportVocab').textContent = t('set.exported');
+  $('sExportVocab').disabled = true;
 });
 
 for (const r of form.elements.provider) r.addEventListener('change', providerHints);

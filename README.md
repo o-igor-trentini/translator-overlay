@@ -78,6 +78,16 @@ Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa de
 
 O histórico fica em `~/Library/Application Support/translator-overlay/history.json`. Para apagá-lo, use **Clear history** nos ajustes.
 
+### Vocabulário
+
+A ★ ao lado da palavra a guarda no vocabulário, junto com o resultado: ela continua respondendo na hora mesmo depois de sair do histórico. Clique de novo para tirar. O vocabulário não tem limite, e **Clear history** não mexe nele.
+
+Para estudar no [Anki](https://apps.ankiweb.net), use **Export** nos ajustes. O app grava `~/Downloads/translator-overlay-vocabulary.txt`, com um cartão por palavra: a palavra na frente e, no verso, a pronúncia, os significados e os exemplos da explicação (ou as definições do dicionário, se não houver explicação). No Anki (2.1.54 ou mais recente), use **Arquivo → Importar**: o separador e o HTML já vêm configurados no arquivo. Exportar de novo leva tudo outra vez, e o Anki atualiza os cartões que já existem.
+
+O vocabulário fica em `~/Library/Application Support/translator-overlay/vocabulary.json`. Se o arquivo estiver ilegível, o app guarda uma cópia em `vocabulary.json.bad` e começa vazio.
+
+### Desempenho
+
 Ao abrir, o overlay já pede ao Ollama para carregar o modelo na memória enquanto você digita, então a primeira busca depois de um tempo parado espera menos. Fechar o overlay no meio de uma busca interrompe a IA, para ela não disputar a máquina com o vídeo; ao reabrir, a busca recomeça.
 
 ## Configuração

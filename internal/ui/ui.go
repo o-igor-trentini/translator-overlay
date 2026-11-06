@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -41,11 +43,13 @@ type Shown struct {
 	Dictionary bool         `json:"dictionary"`
 	AI         bool         `json:"ai"`
 	History    []string     `json:"history"` // mais recente primeiro
+	Vocab      []string     `json:"vocab"`   // palavras marcadas com ★
 }
 
 func init() {
 	application.RegisterEvent[LookupRequest](evLookup)
 	application.RegisterEvent[Settings](evSettingsSave)
+	application.RegisterEvent[VocabToggle](evVocabToggle)
 }
 
 // Player is the port for pausing media while the overlay is open.
@@ -74,6 +78,8 @@ type overlay struct {
 	autostart autostart
 	shortcuts shortcuts
 	history   *history.Store
+	vocab     *history.Store
+	downloads string // pasta onde a exportação do vocabulário é gravada
 	newLLM    func(config.AI) (lookup.LLM, error)
 	toggle    func()
 
@@ -89,7 +95,7 @@ func (o *overlay) shown() Shown {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Theme: o.cfg.Theme, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
+	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Theme: o.cfg.Theme, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words(), Vocab: o.vocab.Words()}
 }
 
 // newTraceID identifica uma operação (um lookup, uma gravação de ajustes) em
@@ -238,7 +244,8 @@ type Deps struct {
 	NewLLM   func(config.AI) (lookup.LLM, error)
 	Player   Player
 	History  *history.Store
-	Config   config.Config // Shortcut is a Wails accelerator, e.g. "Option+Space"
+	Vocab    *history.Store // sem limite; limpar o histórico não mexe nele
+	Config   config.Config  // Shortcut is a Wails accelerator, e.g. "Option+Space"
 	// DefaultShortcut replaces Config.Shortcut when the OS rejects it, so a bad
 	// saved shortcut can still be fixed from the settings view.
 	DefaultShortcut string
@@ -258,7 +265,11 @@ func Run(d Deps) error {
 	})
 	o := &overlay{
 		log: d.Log, logLevel: d.LogLevel, emit: app.Event.Emit, autostart: app.Autostart, shortcuts: app.GlobalShortcut,
-		svc: d.Service, cfg: d.Config, newLLM: d.NewLLM, history: d.History,
+		svc: d.Service, cfg: d.Config, newLLM: d.NewLLM, history: d.History, vocab: d.Vocab,
+	}
+
+	if home, err := os.UserHomeDir(); err == nil {
+		o.downloads = filepath.Join(home, "Downloads")
 	}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -318,6 +329,8 @@ func Run(d Deps) error {
 	app.Event.On(evLookup, func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
 	app.Event.On(evSettingsGet, func(*application.CustomEvent) { o.emit(evSettings, o.settings()) })
 	app.Event.On(evHistoryClear, func(*application.CustomEvent) { o.clearHistory() })
+	app.Event.On(evVocabToggle, func(e *application.CustomEvent) { o.toggleVocab(e.Data.(VocabToggle)) })
+	app.Event.On(evVocabExport, func(*application.CustomEvent) { o.exportVocab() })
 	app.Event.On(evSettingsSave, func(e *application.CustomEvent) { o.save(e.Data.(Settings)) })
 
 	// NSPanel closes itself on Esc (cancelOperation:); a closed window is destroyed
@@ -338,6 +351,7 @@ var (
 	errLength       = fmt.Errorf("explanation length must be %q or %q", lookup.LengthShort, lookup.LengthLong)
 	errNoShortcut   = errors.New("pick a shortcut")
 	errClearHistory = errors.New("clear history failed")
+	errExportVocab  = errors.New("export vocabulary failed")
 	errHistorySize  = fmt.Errorf("history size must be between %d and %d", config.MinHistorySize, config.MaxHistorySize)
 )
 
@@ -347,6 +361,7 @@ var settingsCodes = map[error]string{
 	errNoShortcut:   "noShortcut",
 	errHistorySize:  "historySize",
 	errClearHistory: "clearHistory",
+	errExportVocab:  "exportVocab",
 }
 
 // settingsError manda o código quando há um; os demais erros (fornecedor de IA,

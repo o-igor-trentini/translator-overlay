@@ -6,6 +6,7 @@ export const state = {
   lang: 'pt',
   features: { dictionary: true, ai: true },
   recent: [],
+  vocab: [], // palavras marcadas com ★, como o Go guardou
   // A busca só aparece quando tudo o que foi pedido chegou; até lá, o loading.
   pending: { dict: false, ai: false },
   dictData: null, // dict:result da busca atual

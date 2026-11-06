@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -203,7 +204,10 @@ var bloke = []lookup.Entry{{
 
 func newTestOverlay(t *testing.T, dict *fakeDict, llm lookup.LLM, cfg config.Config) (*overlay, *recorder) {
 	t.Helper()
-	hist, err := history.Load(filepath.Join(t.TempDir(), "history.json"), 10)
+	dir := t.TempDir()
+	hist, err := history.Load(filepath.Join(dir, "history.json"), 10)
+	require.NoError(t, err)
+	vocab, err := history.Load(filepath.Join(dir, "vocabulary.json"), math.MaxInt)
 	require.NoError(t, err)
 
 	rec := &recorder{}
@@ -216,6 +220,8 @@ func newTestOverlay(t *testing.T, dict *fakeDict, llm lookup.LLM, cfg config.Con
 		autostart: &fakeAutostart{},
 		shortcuts: &fakeShortcuts{registered: map[string]bool{}},
 		history:   hist,
+		vocab:     vocab,
+		downloads: dir,
 		newLLM:    func(config.AI) (lookup.LLM, error) { return llm, nil },
 		svc:       svc,
 		cfg:       cfg,
@@ -635,5 +641,5 @@ func TestSettingsAndShown(t *testing.T) {
 	require.NoError(t, o.history.Update("bloke", nil))
 
 	assert.Equal(t, Settings{Config: cfg, Autostart: true, Defaults: config.ProviderDefaults}, o.settings())
-	assert.Equal(t, Shown{Lang: cfg.ExplainLang, UILang: cfg.UILang, Theme: config.ThemeSystem, Dictionary: true, AI: true, History: []string{"bloke"}}, o.shown())
+	assert.Equal(t, Shown{Lang: cfg.ExplainLang, UILang: cfg.UILang, Theme: config.ThemeSystem, Dictionary: true, AI: true, History: []string{"bloke"}, Vocab: []string{}}, o.shown())
 }

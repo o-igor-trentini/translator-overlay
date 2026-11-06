@@ -71,7 +71,12 @@ func (o *overlay) lookup(req LookupRequest) {
 	o.mu.Unlock()
 
 	log := o.log.With("trace_id", newTraceID(), "req_id", req.ID, "word", word)
-	cached, _ := o.history.Get(word)
+
+	cached, ok := o.history.Get(word)
+	if !ok {
+		cached, _ = o.vocab.Get(word)
+	}
+
 	lang := lookup.NormalizeLang(req.Lang)
 	phrase := lookup.IsPhrase(word)
 

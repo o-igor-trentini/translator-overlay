@@ -138,6 +138,34 @@ func notEnglishRule(lang Lang) string {
 `, langNames[lang])
 }
 
+var labelLine = regexp.MustCompile(`(?i)^\s*(CORRECTION|NOTE|MEANING|EXAMPLE|PHRASE)\s*:\s*(.*)$`)
+
+// Sections separa a resposta da IA pelos rótulos do template (MEANING, EXAMPLE,
+// PHRASE...), na ordem em que vieram. Como no frontend (explain.js), linha sem
+// rótulo continua a anterior: o modelo às vezes quebra uma frase em duas.
+func Sections(text string) map[string][]string {
+	out := map[string][]string{}
+	last := ""
+
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+
+		if m := labelLine.FindStringSubmatch(line); m != nil {
+			last = strings.ToUpper(m[1])
+			out[last] = append(out[last], strings.TrimSpace(m[2]))
+
+			continue
+		}
+
+		if last != "" && line != "" {
+			items := out[last]
+			items[len(items)-1] += " " + line
+		}
+	}
+
+	return out
+}
+
 var notEnglishLine = regexp.MustCompile(`(?im)^\s*NOT_ENGLISH\s*:\s*(.*)$`)
 
 // NotEnglish diz se a resposta da IA marcou a busca como não inglesa e em

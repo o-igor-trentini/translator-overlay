@@ -203,3 +203,32 @@ func TestDefine(t *testing.T) {
 	assert.Equal(t, "bloke", dict.word)
 	assert.Equal(t, []Entry{{Word: "bloke"}}, got)
 }
+
+func TestSections(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		text string
+		want map[string][]string
+	}{
+		{
+			name: "labels in any case, in order",
+			text: "MEANING: (noun) a man\nexample: He's a bloke.\nMEANING: a guy\n",
+			want: map[string][]string{"MEANING": {"(noun) a man", "a guy"}, "EXAMPLE": {"He's a bloke."}},
+		},
+		{
+			name: "unlabeled line continues the previous item",
+			text: "EXAMPLE: That bloke over there\nowes me money.\n\nPHRASE: a good bloke — um cara legal",
+			want: map[string][]string{"EXAMPLE": {"That bloke over there owes me money."}, "PHRASE": {"a good bloke — um cara legal"}},
+		},
+		{name: "text before any label is dropped", text: "Sure! Here it is.\nNOTE: unnatural", want: map[string][]string{"NOTE": {"unnatural"}}},
+		{name: "empty", text: "", want: map[string][]string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, Sections(tt.text))
+		})
+	}
+}

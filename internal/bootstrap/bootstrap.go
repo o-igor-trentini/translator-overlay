@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math"
+	"os"
 	"path/filepath"
 
 	"translator-overlay/internal/adapters/dictionaryapi"
@@ -57,9 +59,25 @@ func build(log *slog.Logger, level *slog.LevelVar, assets fs.FS) (ui.Deps, error
 		return ui.Deps{}, fmt.Errorf("history path: %w", err)
 	}
 
-	hist, err := history.Load(filepath.Join(filepath.Dir(cfgPath), "history.json"), cfg.HistorySize)
+	dir := filepath.Dir(cfgPath)
+
+	hist, err := history.Load(filepath.Join(dir, "history.json"), cfg.HistorySize)
 	if err != nil {
 		log.Warn("history reset", "err", err)
+	}
+
+	// Mesmo formato do histórico, sem limite de palavras. Diferente do histórico,
+	// é trabalho do usuário: o arquivo ilegível é guardado à parte antes que a
+	// próxima gravação o substitua.
+	vocabPath := filepath.Join(dir, "vocabulary.json")
+
+	vocab, err := history.Load(vocabPath, math.MaxInt)
+	if err != nil {
+		log.Error("vocabulary unreadable, starting empty", "err", err, "backup", vocabPath+".bad")
+
+		if err := os.Rename(vocabPath, vocabPath+".bad"); err != nil {
+			return ui.Deps{}, fmt.Errorf("back up unreadable vocabulary: %w", err)
+		}
 	}
 
 	plat := newPlatform(log)
@@ -74,6 +92,7 @@ func build(log *slog.Logger, level *slog.LevelVar, assets fs.FS) (ui.Deps, error
 		Player:   plat.player,
 		Config:   cfg,
 		History:  hist,
+		Vocab:    vocab,
 
 		DefaultShortcut: plat.defaultShortcut,
 	}, nil
