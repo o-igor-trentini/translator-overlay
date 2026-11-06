@@ -36,6 +36,62 @@ const loading = page => page.getByRole('status').filter({ hasText: 'Looking up�
 const explainEnd = (page, id, text = '', end = {}) =>
   fire(page, 'explain:chunk', { id, text }).then(() => fire(page, 'explain:end', { id, ...end }));
 
+// Troca o player e a voz do sistema por registros em window.__said.
+const stubSpeech = (page, audioFails = false) =>
+  page.evaluate(fails => {
+    window.__said = [];
+    window.Audio = class {
+      constructor(src) {
+        this.src = src;
+      }
+
+      play() {
+        window.__said.push({ audio: this.src });
+
+        return fails ? Promise.reject(new Error('offline')) : Promise.resolve();
+      }
+    };
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { cancel() {}, speak: u => window.__said.push({ voice: u.text, lang: u.lang }) },
+    });
+  }, audioFails);
+
+const said = page => page.evaluate(() => window.__said);
+
+test('pronúncia: toca o áudio do dicionário e, sem ele, usa a voz do sistema', async ({ page }) => {
+  await show(page);
+  await stubSpeech(page);
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result, audio: 'https://x/serendipity.mp3' });
+  await explainEnd(page, 1, 'MEANING: acaso');
+
+  await page.getByRole('button', { name: 'Play pronunciation' }).click();
+  expect(await said(page)).toEqual([{ audio: 'https://x/serendipity.mp3' }]);
+
+  // Frase não passa pelo dicionário: só a voz do sistema.
+  await search(page, 'break a leg');
+  await explainEnd(page, 2, 'MEANING: boa sorte');
+  await page.getByRole('button', { name: 'Play pronunciation' }).click();
+  expect((await said(page)).at(-1)).toEqual({ voice: 'break a leg', lang: 'en-US' });
+});
+
+test('pronúncia: áudio que falha cai na voz do sistema', async ({ page }) => {
+  await show(page);
+  await stubSpeech(page, true);
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result, audio: 'https://x/serendipity.mp3' });
+  await explainEnd(page, 1, 'MEANING: acaso');
+
+  await page.getByRole('button', { name: 'Play pronunciation' }).click();
+  await expect.poll(() => said(page)).toEqual([{ audio: 'https://x/serendipity.mp3' }, { voice: 'serendipity', lang: 'en-US' }]);
+});
+
 test('busca interrompida ao fechar o overlay recomeça ao reabrir', async ({ page }) => {
   await show(page);
   await search(page, 'serendipity');

@@ -19,6 +19,9 @@ main > :empty, #dict:empty, #explainBox:empty { display: none; }
 #head { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--space-md); padding: 0 var(--space-xs); }
 .word { font: 500 var(--text-display)/1.1 var(--font-display); color: var(--text-strong); }
 .phon { font-size: var(--text-lg); color: var(--muted); }
+#speak { --mask: var(--icon-speaker); align-self: center; display: grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; border: none; border-radius: var(--radius-pill); color: var(--muted); background: none; cursor: pointer; }
+#speak:hover { color: var(--accent); background: var(--accent-soft); }
+#speak:focus-visible { outline: var(--focus) solid var(--accent-ring); }
 .ex { font: italic var(--text-lg)/var(--leading) var(--font-display); color: var(--muted); }
 .raw { margin: 0; white-space: pre-wrap; }
 

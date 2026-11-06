@@ -16,6 +16,7 @@ import (
 type Entry struct {
 	Word     string    `json:"word"`
 	Phonetic string    `json:"phonetic"`
+	Audio    string    `json:"audio,omitempty"` // URL da pronúncia gravada; pode faltar
 	Meanings []Meaning `json:"meanings"`
 }
 

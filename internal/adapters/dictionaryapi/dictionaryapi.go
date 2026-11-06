@@ -35,7 +35,8 @@ type wireEntry struct {
 	Word      string `json:"word"`
 	Phonetic  string `json:"phonetic"`
 	Phonetics []struct {
-		Text string `json:"text"`
+		Text  string `json:"text"`
+		Audio string `json:"audio"`
 	} `json:"phonetics"`
 	Meanings []lookup.Meaning `json:"meanings"`
 }
@@ -89,12 +90,13 @@ func (c Client) Lookup(ctx context.Context, log *slog.Logger, word string) ([]lo
 	entries := make([]lookup.Entry, 0, len(wire))
 	for _, w := range wire {
 		// Some entries leave Phonetic empty and only fill the phonetics list.
-		phonetic := w.Phonetic
+		// O áudio também mora só na lista, e nem todo item tem um.
+		phonetic, audio := w.Phonetic, ""
 		for _, p := range w.Phonetics {
-			phonetic = cmp.Or(phonetic, p.Text)
+			phonetic, audio = cmp.Or(phonetic, p.Text), cmp.Or(audio, p.Audio)
 		}
 
-		entries = append(entries, lookup.Entry{Word: w.Word, Phonetic: phonetic, Meanings: w.Meanings})
+		entries = append(entries, lookup.Entry{Word: w.Word, Phonetic: phonetic, Audio: audio, Meanings: w.Meanings})
 	}
 
 	return entries, nil

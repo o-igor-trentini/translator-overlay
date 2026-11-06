@@ -5,6 +5,7 @@ Overlay estilo Spotlight para consultar palavras desconhecidas enquanto você as
 Aperte o atalho, digite a palavra e veja:
 
 - **Dicionário**: pronúncia, classes gramaticais, definições e exemplos (via [dictionaryapi.dev](https://dictionaryapi.dev)). Com a explicação em português e a IA ligada, a classe e as definições aparecem traduzidas; os exemplos ficam em inglês.
+- **Pronúncia em áudio**: o botão 🔈 ao lado da palavra toca a gravação do dicionário. Quando não há gravação (frases, dicionário desligado ou fora do ar), quem fala é a voz do sistema.
 - **Explicação por IA**: sempre no mesmo formato, com as seções **Meaning** (cada significado com classe gramatical e registro: formal, informal, gíria, britânico ou americano), **Examples** e **Phrases** (expressões comuns). Se a palavra parecer escrita errado, aparece qual foi entendida. A explicação vem em português ou inglês; os exemplos ficam sempre em inglês.
 - **Só inglês**: o resultado aparece de uma vez, quando o dicionário e a IA terminam; até lá, o overlay mostra um indicador de carregamento. Se a IA disser que a busca não é inglês (ex.: "bom dia"), aparece só um aviso, e a busca não fica no histórico. Uma palavra que também existe em inglês, como "salve" (pomada), aparece normalmente. Com a IA desligada não há essa checagem.
 - **Frases e expressões**: com espaço no meio (`break a leg`), a busca vai só para a IA, no mesmo formato. Ela diz também se a frase não faz sentido ou não soa natural, e mostra a versão correta.

@@ -36,11 +36,12 @@ func TestLookup(t *testing.T) {
 		want []lookup.Entry
 	}{
 		{
-			name: "found, phonetic taken from phonetics",
+			name: "found, phonetic and audio taken from phonetics",
 			word: "bloke",
 			want: []lookup.Entry{{
 				Word:     "bloke",
 				Phonetic: "/bləʊk/",
+				Audio:    "x.mp3",
 				Meanings: []lookup.Meaning{{
 					PartOfSpeech: "noun",
 					Definitions:  []lookup.Definition{{Definition: "A man, a fellow.", Example: "He's a nice bloke."}},

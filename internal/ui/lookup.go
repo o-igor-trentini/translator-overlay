@@ -30,6 +30,7 @@ type DictResult struct {
 	ID       int            `json:"id"`
 	Word     string         `json:"word,omitempty"`
 	Phonetic string         `json:"phonetic,omitempty"`
+	Audio    string         `json:"audio,omitempty"`
 	Senses   []lookup.Sense `json:"senses"`
 	Error    string         `json:"error,omitempty"` // código, traduzido pelo frontend
 }
@@ -189,7 +190,7 @@ func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Servi
 
 	res := DictResult{ID: id}
 	if len(entries) > 0 {
-		res.Word, res.Phonetic = entries[0].Word, entries[0].Phonetic
+		res.Word, res.Phonetic, res.Audio = entries[0].Word, entries[0].Phonetic, entries[0].Audio
 	}
 
 	senses := lookup.Senses(entries)

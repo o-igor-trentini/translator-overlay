@@ -197,7 +197,7 @@ func (f *fakeShortcuts) Unregister(acc string) error {
 }
 
 var bloke = []lookup.Entry{{
-	Word: "bloke", Phonetic: "/bləʊk/",
+	Word: "bloke", Phonetic: "/bləʊk/", Audio: "bloke.mp3",
 	Meanings: []lookup.Meaning{{PartOfSpeech: "noun", Definitions: []lookup.Definition{{Definition: "A man."}}}},
 }}
 
@@ -236,7 +236,7 @@ func TestLookup(t *testing.T) {
 		o.lookup(LookupRequest{ID: 1, Word: " bloke ", Lang: lookup.LangEN})
 
 		res := rec.waitFor(t, evDictResult, 1)[0].(DictResult)
-		assert.Equal(t, DictResult{ID: 1, Word: "bloke", Phonetic: "/bləʊk/", Senses: []lookup.Sense{{PartOfSpeech: "noun", Definition: "A man."}}}, res)
+		assert.Equal(t, DictResult{ID: 1, Word: "bloke", Phonetic: "/bləʊk/", Audio: "bloke.mp3", Senses: []lookup.Sense{{PartOfSpeech: "noun", Definition: "A man."}}}, res)
 		rec.waitFor(t, evExplainEnd, 1)
 		assert.Equal(t, []any{ExplainChunk{ID: 1, Text: "MEANING: a man"}}, rec.named(evExplainChunk))
 		assert.Equal(t, []any{ExplainEnd{ID: 1}}, rec.named(evExplainEnd))

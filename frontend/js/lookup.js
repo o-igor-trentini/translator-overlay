@@ -54,6 +54,28 @@ export function renderRecent() {
   $('regen').hidden = on || !state.canRegen;
 }
 
+// Áudio do dicionário quando há; senão a voz do sistema, que também lê frases
+// e cobre o dicionário desligado ou fora do ar.
+function speak(text, audio) {
+  speechSynthesis.cancel();
+
+  const say = () => speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US' }));
+  if (!audio) return say();
+
+  new Audio(audio).play().catch(say);
+}
+
+function speakButton(text, audio) {
+  const b = el('button', 'icon');
+
+  b.id = 'speak';
+  b.type = 'button';
+  b.ariaLabel = b.title = t('lookup.speak');
+  b.addEventListener('click', () => speak(text, audio));
+
+  return b;
+}
+
 const loading = () => state.pending.dict || state.pending.ai;
 // Mesma regra de lookup.IsPhrase no Go: frase não vai ao dicionário.
 const isPhrase = word => /\s/.test(word);
@@ -115,7 +137,9 @@ function finish() {
     return renderRecent();
   }
 
-  $('head').replaceChildren(el('span', 'word', dictData?.word || word), el('span', 'phon', dictData?.phonetic ?? ''));
+  const shown = dictData?.word || word;
+
+  $('head').replaceChildren(el('span', 'word', shown), el('span', 'phon', dictData?.phonetic ?? ''), speakButton(shown, dictData?.audio));
 
   if (state.features.dictionary) renderDict(word, dictData ?? {});
 
