@@ -1,0 +1,32 @@
+# Roda o make test a cada push e PR. Ubuntu, e não macOS: o minuto de macOS
+# conta 10x na cota gratuita de repositório privado. O código específico do
+# macOS (mediakey_darwin.go) não compila aqui; o resto é o mesmo.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Bibliotecas que o Wails v3 linka via cgo no Linux.
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - run: cd e2e && npm ci && npx playwright install --with-deps webkit
+
+      - run: make test
