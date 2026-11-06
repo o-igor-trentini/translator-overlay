@@ -2,6 +2,7 @@
 export const state = {
   current: 0,
   lastWord: '',
+  lastFresh: false, // a última busca pediu explicação nova (Regenerate)
   lang: 'pt',
   features: { dictionary: true, ai: true },
   recent: [],

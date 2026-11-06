@@ -77,7 +77,7 @@ Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa de
 
 O histórico fica em `~/Library/Application Support/translator-overlay/history.json`. Para apagá-lo, use **Clear history** nos ajustes.
 
-A primeira busca depois de um tempo parado pode levar alguns segundos, porque o Ollama precisa carregar o modelo na memória.
+Ao abrir, o overlay já pede ao Ollama para carregar o modelo na memória enquanto você digita, então a primeira busca depois de um tempo parado espera menos. Fechar o overlay no meio de uma busca interrompe a IA, para ela não disputar a máquina com o vídeo; ao reabrir, a busca recomeça.
 
 ## Configuração
 

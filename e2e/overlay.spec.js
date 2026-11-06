@@ -36,6 +36,25 @@ const loading = page => page.getByRole('status').filter({ hasText: 'Looking up�
 const explainEnd = (page, id, text = '', end = {}) =>
   fire(page, 'explain:chunk', { id, text }).then(() => fire(page, 'explain:end', { id, ...end }));
 
+test('busca interrompida ao fechar o overlay recomeça ao reabrir', async ({ page }) => {
+  await show(page);
+  await search(page, 'serendipity');
+
+  // O Go cancelou a busca no hide e não mandou nada; o overlay reabre.
+  await show(page);
+
+  expect(await emitted(page, 'lookup')).toEqual([
+    { id: 1, word: 'serendipity', lang: 'pt' },
+    { id: 2, word: 'serendipity', lang: 'pt' },
+  ]);
+
+  // Busca que já terminou não se repete.
+  await fire(page, 'dict:result', { id: 2, ...result });
+  await explainEnd(page, 2, 'MEANING: acaso');
+  await show(page);
+  expect(await emitted(page, 'lookup')).toHaveLength(2);
+});
+
 test('busca fica em loading até o dicionário e a IA terminarem e mostra tudo de uma vez', async ({ page }) => {
   await show(page);
   await search(page, 'serendipity');

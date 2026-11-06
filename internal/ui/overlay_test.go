@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -282,6 +283,80 @@ func TestLookup(t *testing.T) {
 		assert.Empty(t, rec.events)
 		assert.Zero(t, dict.calls)
 	})
+}
+
+// blockingLLM manda um pedaço e só termina quando a busca é cancelada.
+type blockingLLM struct{ started chan struct{} }
+
+func (b blockingLLM) Stream(ctx context.Context, _ *slog.Logger, _, _ string, onText func(string)) error {
+	onText("MEANING: pela")
+	close(b.started)
+	<-ctx.Done()
+
+	return ctx.Err()
+}
+
+func TestCancelLookup(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.Default()
+	cfg.Dictionary = false
+	llm := blockingLLM{started: make(chan struct{})}
+	o, rec := newTestOverlay(t, &fakeDict{}, llm, cfg)
+
+	o.lookup(LookupRequest{ID: 1, Word: "bloke", Lang: lookup.LangEN})
+	<-llm.started
+	o.cancelLookup()
+
+	assert.Never(t, func() bool { return len(rec.named(evExplainEnd)) > 0 }, 100*time.Millisecond, 5*time.Millisecond,
+		"explicação cancelada não termina na tela")
+
+	e, _ := o.history.Get("bloke")
+	assert.Empty(t, e.Explain, "texto pela metade não vai para o histórico")
+}
+
+type warmLLM struct {
+	fakeLLM
+
+	warmed atomic.Bool
+}
+
+func (w *warmLLM) Warm(context.Context) error {
+	w.warmed.Store(true)
+	return nil
+}
+
+func TestWarm(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		provider config.Provider
+		aiOn     bool
+		want     bool
+	}{
+		{name: "ollama warms the model", provider: config.ProviderOllama, aiOn: true, want: true},
+		{name: "paid provider never warms", provider: config.ProviderAnthropic, aiOn: true},
+		{name: "AI off never warms", provider: config.ProviderOllama},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := config.Default()
+			cfg.AIEnabled, cfg.AI.Provider = tt.aiOn, tt.provider
+			llm := &warmLLM{}
+			o, _ := newTestOverlay(t, &fakeDict{}, llm, cfg)
+
+			o.warm()
+
+			if tt.want {
+				assert.Eventually(t, llm.warmed.Load, time.Second, time.Millisecond)
+			} else {
+				assert.Never(t, llm.warmed.Load, 50*time.Millisecond, 5*time.Millisecond)
+			}
+		})
+	}
 }
 
 func TestLookupCache(t *testing.T) {

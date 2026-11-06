@@ -62,6 +62,7 @@ const sameWord = (a, b) => a.toLowerCase() === b.toLowerCase();
 // fresh pede ao Go uma explicação nova no lugar da guardada no histórico.
 function lookup(word, fresh = false) {
   state.lastWord = word;
+  state.lastFresh = fresh;
   state.canRegen = false;
   state.recent = [word, ...state.recent.filter(w => !sameWord(w, word))];
   const id = ++state.current;
@@ -127,6 +128,11 @@ function finish() {
   }
 
   renderRecent();
+}
+
+// O Go cancela a busca quando o overlay fecha; ao reabrir, ela recomeça.
+export function resumeLookup() {
+  if (loading()) lookup(state.lastWord, state.lastFresh);
 }
 
 // "system" (ou ausente) volta ao color-scheme do CSS, que segue o macOS.
