@@ -18,7 +18,13 @@ import (
 type Client struct {
 	BaseURL    string
 	RetryDelay time.Duration
+	// Timeout vale para a busca inteira, retry incluído; zero usa defaultTimeout.
+	Timeout time.Duration
 }
+
+// A UI só mostra a busca quando o dicionário e a IA terminam: sem limite, um
+// servidor travado deixaria o overlay carregando para sempre.
+const defaultTimeout = 5 * time.Second
 
 func New() Client {
 	return Client{BaseURL: "https://api.dictionaryapi.dev/api/v2/entries/en/", RetryDelay: 500 * time.Millisecond}
@@ -35,21 +41,24 @@ type wireEntry struct {
 }
 
 func (c Client) Lookup(ctx context.Context, log *slog.Logger, word string) ([]lookup.Entry, error) {
-	resp, err := c.get(ctx, word)
+	reqCtx, cancel := context.WithTimeout(ctx, cmp.Or(c.Timeout, defaultTimeout))
+	defer cancel()
+
+	resp, err := c.get(reqCtx, word)
 	// O dictionaryapi.dev devolve 502 de vez em quando e acerta na tentativa seguinte.
 	if err == nil && resp.StatusCode >= http.StatusInternalServerError {
 		log.Warn("dictionary retrying", "status", resp.StatusCode)
 		resp.Body.Close()
 
 		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		case <-reqCtx.Done():
+			err = reqCtx.Err()
 		case <-time.After(c.RetryDelay):
+			resp, err = c.get(reqCtx, word)
 		}
-
-		resp, err = c.get(ctx, word)
 	}
 
+	// Só o cancelamento de quem chamou volta como ctx.Err(); o timeout é falha do serviço.
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

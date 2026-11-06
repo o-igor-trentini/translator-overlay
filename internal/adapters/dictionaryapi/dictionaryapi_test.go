@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -123,6 +124,18 @@ func TestLookupRetryLogs(t *testing.T) {
 	assert.Equal(t, "WARN", rec["level"])
 	assert.InDelta(t, http.StatusBadGateway, rec["status"], 0)
 	assert.Equal(t, "t1", rec["trace_id"])
+}
+
+func TestLookupTimeout(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done() // servidor travado
+	}))
+	defer srv.Close()
+
+	_, err := Client{BaseURL: srv.URL + "/", Timeout: 50 * time.Millisecond}.Lookup(t.Context(), discard, "word")
+	assert.ErrorIs(t, err, lookup.ErrUnavailable)
 }
 
 func TestLookupUnreachable(t *testing.T) {
