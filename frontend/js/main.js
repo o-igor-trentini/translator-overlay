@@ -1,7 +1,7 @@
 import * as wails from '/wails/runtime.js';
 import { ev } from './events.js';
 import { $ } from './dom.js';
-import { applyShown } from './lookup.js';
+import { applyShown, resumeLookup } from './lookup.js';
 import { form, showSettings } from './settings.js';
 import { setUILang } from './i18n.js';
 
@@ -11,6 +11,7 @@ setUILang('en');
 
 wails.Events.On(ev.overlayShown, ({ data }) => {
   applyShown(data);
+  resumeLookup();
   showSettings(false);
   q.focus();
   q.select();

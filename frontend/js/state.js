@@ -2,9 +2,11 @@
 export const state = {
   current: 0,
   lastWord: '',
+  lastFresh: false, // a última busca pediu explicação nova (Regenerate)
   lang: 'pt',
   features: { dictionary: true, ai: true },
   recent: [],
+  vocab: [], // palavras marcadas com ★, como o Go guardou
   // A busca só aparece quando tudo o que foi pedido chegou; até lá, o loading.
   pending: { dict: false, ai: false },
   dictData: null, // dict:result da busca atual

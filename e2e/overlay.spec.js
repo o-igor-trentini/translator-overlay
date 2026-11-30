@@ -36,6 +36,81 @@ const loading = page => page.getByRole('status').filter({ hasText: 'Looking up�
 const explainEnd = (page, id, text = '', end = {}) =>
   fire(page, 'explain:chunk', { id, text }).then(() => fire(page, 'explain:end', { id, ...end }));
 
+// Troca o player e a voz do sistema por registros em window.__said.
+const stubSpeech = (page, audioFails = false) =>
+  page.evaluate(fails => {
+    window.__said = [];
+    window.Audio = class {
+      constructor(src) {
+        this.src = src;
+      }
+
+      play() {
+        window.__said.push({ audio: this.src });
+
+        return fails ? Promise.reject(new Error('offline')) : Promise.resolve();
+      }
+    };
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: { cancel() {}, speak: u => window.__said.push({ voice: u.text, lang: u.lang }) },
+    });
+  }, audioFails);
+
+const said = page => page.evaluate(() => window.__said);
+
+test('pronúncia: toca o áudio do dicionário e, sem ele, usa a voz do sistema', async ({ page }) => {
+  await show(page);
+  await stubSpeech(page);
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result, audio: 'https://x/serendipity.mp3' });
+  await explainEnd(page, 1, 'MEANING: acaso');
+
+  await page.getByRole('button', { name: 'Play pronunciation' }).click();
+  expect(await said(page)).toEqual([{ audio: 'https://x/serendipity.mp3' }]);
+
+  // Frase não passa pelo dicionário: só a voz do sistema.
+  await search(page, 'break a leg');
+  await explainEnd(page, 2, 'MEANING: boa sorte');
+  await page.getByRole('button', { name: 'Play pronunciation' }).click();
+  expect((await said(page)).at(-1)).toEqual({ voice: 'break a leg', lang: 'en-US' });
+});
+
+test('pronúncia: áudio que falha cai na voz do sistema', async ({ page }) => {
+  await show(page);
+  await stubSpeech(page, true);
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result, audio: 'https://x/serendipity.mp3' });
+  await explainEnd(page, 1, 'MEANING: acaso');
+
+  await page.getByRole('button', { name: 'Play pronunciation' }).click();
+  await expect.poll(() => said(page)).toEqual([{ audio: 'https://x/serendipity.mp3' }, { voice: 'serendipity', lang: 'en-US' }]);
+});
+
+test('busca interrompida ao fechar o overlay recomeça ao reabrir', async ({ page }) => {
+  await show(page);
+  await search(page, 'serendipity');
+
+  // O Go cancelou a busca no hide e não mandou nada; o overlay reabre.
+  await show(page);
+
+  expect(await emitted(page, 'lookup')).toEqual([
+    { id: 1, word: 'serendipity', lang: 'pt' },
+    { id: 2, word: 'serendipity', lang: 'pt' },
+  ]);
+
+  // Busca que já terminou não se repete.
+  await fire(page, 'dict:result', { id: 2, ...result });
+  await explainEnd(page, 2, 'MEANING: acaso');
+  await show(page);
+  expect(await emitted(page, 'lookup')).toHaveLength(2);
+});
+
 test('busca fica em loading até o dicionário e a IA terminarem e mostra tudo de uma vez', async ({ page }) => {
   await show(page);
   await search(page, 'serendipity');
@@ -341,6 +416,51 @@ test('ajustes: limpar histórico esvazia a lista', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Cleared' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('navigation', { name: 'Recent words' }).getByRole('button')).toHaveCount(0);
+});
+
+test('vocabulário: a estrela salva e tira a palavra, seguindo o que o Go confirma', async ({ page }) => {
+  await show(page);
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result });
+  await explainEnd(page, 1, 'MEANING: acaso');
+
+  const star = page.getByRole('button', { name: 'Save to vocabulary' });
+
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await star.click();
+  expect(await emitted(page, 'vocab:toggle')).toEqual([{ word: 'serendipity', on: true }]);
+  await expect(star).toHaveAttribute('aria-pressed', 'false'); // só muda quando o Go confirma
+
+  await fire(page, 'vocab', ['serendipity']);
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+  await star.click();
+  expect((await emitted(page, 'vocab:toggle')).at(-1)).toEqual({ word: 'serendipity', on: false });
+});
+
+test('vocabulário: palavra já salva abre com a estrela marcada', async ({ page }) => {
+  await show(page, { vocab: ['Serendipity'] });
+  await search(page, 'serendipity');
+  await fire(page, 'dict:result', { id: 1, ...result });
+  await explainEnd(page, 1, 'MEANING: acaso');
+  await expect(page.getByRole('button', { name: 'Save to vocabulary' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('ajustes: exporta o vocabulário para o Anki', async ({ page }) => {
+  await show(page, { vocab: ['run', 'bloke'] });
+  await openSettings(page);
+  await expect(page.locator('#vocabHint')).toHaveText('Words saved with ★: 2. Exports a file for Anki to Downloads');
+  await page.getByRole('button', { name: 'Export' }).click();
+  expect(await emitted(page, 'vocab:export')).toHaveLength(1);
+
+  await fire(page, 'vocab:exported', { path: '/Users/me/Downloads/translator-overlay-vocabulary.txt', count: 2 });
+  await expect(page.getByRole('button', { name: 'Exported' })).toBeDisabled();
+  await expect(page.locator('#vocabHint')).toContainText('/Users/me/Downloads/translator-overlay-vocabulary.txt');
+});
+
+test('ajustes: sem vocabulário, exportar fica desligado', async ({ page }) => {
+  await show(page);
+  await openSettings(page);
+  await expect(page.getByRole('button', { name: 'Export' })).toBeDisabled();
 });
 
 test('ajustes: erro do Go aparece e o painel continua aberto', async ({ page }) => {

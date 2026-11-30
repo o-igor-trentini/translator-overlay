@@ -19,6 +19,12 @@ main > :empty, #dict:empty, #explainBox:empty { display: none; }
 #head { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--space-md); padding: 0 var(--space-xs); }
 .word { font: 500 var(--text-display)/1.1 var(--font-display); color: var(--text-strong); }
 .phon { font-size: var(--text-lg); color: var(--muted); }
+#head button { align-self: center; display: grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; border: none; border-radius: var(--radius-pill); color: var(--muted); background: none; cursor: pointer; }
+#speak { --mask: var(--icon-speaker); }
+#save { --mask: var(--icon-star); margin-left: calc(-1 * var(--space-sm)); }
+#save[aria-pressed="true"] { --mask: var(--icon-star-filled); color: var(--accent); }
+#head button:hover { color: var(--accent); background: var(--accent-soft); }
+#head button:focus-visible { outline: var(--focus) solid var(--accent-ring); }
 .ex { font: italic var(--text-lg)/var(--leading) var(--font-display); color: var(--muted); }
 .raw { margin: 0; white-space: pre-wrap; }
 

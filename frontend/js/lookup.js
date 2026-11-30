@@ -54,6 +54,43 @@ export function renderRecent() {
   $('regen').hidden = on || !state.canRegen;
 }
 
+// Áudio do dicionário quando há; senão a voz do sistema, que também lê frases
+// e cobre o dicionário desligado ou fora do ar.
+function speak(text, audio) {
+  speechSynthesis.cancel();
+
+  const say = () => speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US' }));
+  if (!audio) return say();
+
+  new Audio(audio).play().catch(say);
+}
+
+function speakButton(text, audio) {
+  const b = el('button', 'icon');
+
+  b.id = 'speak';
+  b.type = 'button';
+  b.ariaLabel = b.title = t('lookup.speak');
+  b.addEventListener('click', () => speak(text, audio));
+
+  return b;
+}
+
+const saved = word => state.vocab.some(w => sameWord(w, word));
+
+// A estrela mostra o que o Go confirmou (ev.vocab), não só o clique.
+function saveButton(word) {
+  const b = el('button', 'icon');
+
+  b.id = 'save';
+  b.type = 'button';
+  b.ariaLabel = b.title = t('lookup.save');
+  b.ariaPressed = saved(word);
+  b.addEventListener('click', () => wails.Events.Emit(ev.vocabToggle, { word, on: !saved(word) }));
+
+  return b;
+}
+
 const loading = () => state.pending.dict || state.pending.ai;
 // Mesma regra de lookup.IsPhrase no Go: frase não vai ao dicionário.
 const isPhrase = word => /\s/.test(word);
@@ -62,6 +99,7 @@ const sameWord = (a, b) => a.toLowerCase() === b.toLowerCase();
 // fresh pede ao Go uma explicação nova no lugar da guardada no histórico.
 function lookup(word, fresh = false) {
   state.lastWord = word;
+  state.lastFresh = fresh;
   state.canRegen = false;
   state.recent = [word, ...state.recent.filter(w => !sameWord(w, word))];
   const id = ++state.current;
@@ -114,7 +152,14 @@ function finish() {
     return renderRecent();
   }
 
-  $('head').replaceChildren(el('span', 'word', dictData?.word || word), el('span', 'phon', dictData?.phonetic ?? ''));
+  const shown = dictData?.word || word;
+
+  $('head').replaceChildren(
+    el('span', 'word', shown),
+    el('span', 'phon', dictData?.phonetic ?? ''),
+    speakButton(shown, dictData?.audio),
+    saveButton(word),
+  );
 
   if (state.features.dictionary) renderDict(word, dictData ?? {});
 
@@ -129,6 +174,11 @@ function finish() {
   renderRecent();
 }
 
+// O Go cancela a busca quando o overlay fecha; ao reabrir, ela recomeça.
+export function resumeLookup() {
+  if (loading()) lookup(state.lastWord, state.lastFresh);
+}
+
 // "system" (ou ausente) volta ao color-scheme do CSS, que segue o macOS.
 function applyTheme(theme) {
   document.documentElement.style.colorScheme = theme === 'light' || theme === 'dark' ? theme : '';
@@ -140,6 +190,7 @@ export function applyShown(s) {
   state.lang = s.lang;
   setUILang(s.uiLang);
   state.recent = s.history ?? [];
+  state.vocab = s.vocab ?? [];
   renderRecent();
 }
 
@@ -162,6 +213,13 @@ wails.Events.On(ev.explainEnd, ({ data }) => {
   state.explainEnd = data;
   state.pending.ai = false;
   finish();
+});
+
+wails.Events.On(ev.vocab, ({ data }) => {
+  state.vocab = data ?? [];
+
+  const b = $('save');
+  if (b) b.ariaPressed = saved(state.lastWord);
 });
 
 $('regen').addEventListener('click', () => {

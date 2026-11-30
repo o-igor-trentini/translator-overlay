@@ -5,6 +5,7 @@ Overlay estilo Spotlight para consultar palavras desconhecidas enquanto você as
 Aperte o atalho, digite a palavra e veja:
 
 - **Dicionário**: pronúncia, classes gramaticais, definições e exemplos (via [dictionaryapi.dev](https://dictionaryapi.dev)). Com a explicação em português e a IA ligada, a classe e as definições aparecem traduzidas; os exemplos ficam em inglês.
+- **Pronúncia em áudio**: o botão 🔈 ao lado da palavra toca a gravação do dicionário. Quando não há gravação (frases, dicionário desligado ou fora do ar), quem fala é a voz do sistema.
 - **Explicação por IA**: sempre no mesmo formato, com as seções **Meaning** (cada significado com classe gramatical e registro: formal, informal, gíria, britânico ou americano), **Examples** e **Phrases** (expressões comuns). Se a palavra parecer escrita errado, aparece qual foi entendida. A explicação vem em português ou inglês; os exemplos ficam sempre em inglês.
 - **Só inglês**: o resultado aparece de uma vez, quando o dicionário e a IA terminam; até lá, o overlay mostra um indicador de carregamento. Se a IA disser que a busca não é inglês (ex.: "bom dia"), aparece só um aviso, e a busca não fica no histórico. Uma palavra que também existe em inglês, como "salve" (pomada), aparece normalmente. Com a IA desligada não há essa checagem.
 - **Frases e expressões**: com espaço no meio (`break a leg`), a busca vai só para a IA, no mesmo formato. Ela diz também se a frase não faz sentido ou não soa natural, e mostra a versão correta.
@@ -77,7 +78,17 @@ Com o campo vazio, o overlay lista as últimas palavras buscadas; clique numa de
 
 O histórico fica em `~/Library/Application Support/translator-overlay/history.json`. Para apagá-lo, use **Clear history** nos ajustes.
 
-A primeira busca depois de um tempo parado pode levar alguns segundos, porque o Ollama precisa carregar o modelo na memória.
+### Vocabulário
+
+A ★ ao lado da palavra a guarda no vocabulário, junto com o resultado: ela continua respondendo na hora mesmo depois de sair do histórico. Clique de novo para tirar. O vocabulário não tem limite, e **Clear history** não mexe nele.
+
+Para estudar no [Anki](https://apps.ankiweb.net), use **Export** nos ajustes. O app grava `~/Downloads/translator-overlay-vocabulary.txt`, com um cartão por palavra: a palavra na frente e, no verso, a pronúncia, os significados e os exemplos da explicação (ou as definições do dicionário, se não houver explicação). No Anki (2.1.54 ou mais recente), use **Arquivo → Importar**: o separador e o HTML já vêm configurados no arquivo. Exportar de novo leva tudo outra vez, e o Anki atualiza os cartões que já existem.
+
+O vocabulário fica em `~/Library/Application Support/translator-overlay/vocabulary.json`. Se o arquivo estiver ilegível, o app guarda uma cópia em `vocabulary.json.bad` e começa vazio.
+
+### Desempenho
+
+Ao abrir, o overlay já pede ao Ollama para carregar o modelo na memória enquanto você digita, então a primeira busca depois de um tempo parado espera menos. Fechar o overlay no meio de uma busca interrompe a IA, para ela não disputar a máquina com o vídeo; ao reabrir, a busca recomeça.
 
 ## Configuração
 

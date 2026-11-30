@@ -8,12 +8,14 @@ import (
 	"go/parser"
 	"go/token"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -196,13 +198,16 @@ func (f *fakeShortcuts) Unregister(acc string) error {
 }
 
 var bloke = []lookup.Entry{{
-	Word: "bloke", Phonetic: "/bləʊk/",
+	Word: "bloke", Phonetic: "/bləʊk/", Audio: "bloke.mp3",
 	Meanings: []lookup.Meaning{{PartOfSpeech: "noun", Definitions: []lookup.Definition{{Definition: "A man."}}}},
 }}
 
 func newTestOverlay(t *testing.T, dict *fakeDict, llm lookup.LLM, cfg config.Config) (*overlay, *recorder) {
 	t.Helper()
-	hist, err := history.Load(filepath.Join(t.TempDir(), "history.json"), 10)
+	dir := t.TempDir()
+	hist, err := history.Load(filepath.Join(dir, "history.json"), 10)
+	require.NoError(t, err)
+	vocab, err := history.Load(filepath.Join(dir, "vocabulary.json"), math.MaxInt)
 	require.NoError(t, err)
 
 	rec := &recorder{}
@@ -215,6 +220,8 @@ func newTestOverlay(t *testing.T, dict *fakeDict, llm lookup.LLM, cfg config.Con
 		autostart: &fakeAutostart{},
 		shortcuts: &fakeShortcuts{registered: map[string]bool{}},
 		history:   hist,
+		vocab:     vocab,
+		downloads: dir,
 		newLLM:    func(config.AI) (lookup.LLM, error) { return llm, nil },
 		svc:       svc,
 		cfg:       cfg,
@@ -235,7 +242,7 @@ func TestLookup(t *testing.T) {
 		o.lookup(LookupRequest{ID: 1, Word: " bloke ", Lang: lookup.LangEN})
 
 		res := rec.waitFor(t, evDictResult, 1)[0].(DictResult)
-		assert.Equal(t, DictResult{ID: 1, Word: "bloke", Phonetic: "/bləʊk/", Senses: []lookup.Sense{{PartOfSpeech: "noun", Definition: "A man."}}}, res)
+		assert.Equal(t, DictResult{ID: 1, Word: "bloke", Phonetic: "/bləʊk/", Audio: "bloke.mp3", Senses: []lookup.Sense{{PartOfSpeech: "noun", Definition: "A man."}}}, res)
 		rec.waitFor(t, evExplainEnd, 1)
 		assert.Equal(t, []any{ExplainChunk{ID: 1, Text: "MEANING: a man"}}, rec.named(evExplainChunk))
 		assert.Equal(t, []any{ExplainEnd{ID: 1}}, rec.named(evExplainEnd))
@@ -282,6 +289,80 @@ func TestLookup(t *testing.T) {
 		assert.Empty(t, rec.events)
 		assert.Zero(t, dict.calls)
 	})
+}
+
+// blockingLLM manda um pedaço e só termina quando a busca é cancelada.
+type blockingLLM struct{ started chan struct{} }
+
+func (b blockingLLM) Stream(ctx context.Context, _ *slog.Logger, _, _ string, onText func(string)) error {
+	onText("MEANING: pela")
+	close(b.started)
+	<-ctx.Done()
+
+	return ctx.Err()
+}
+
+func TestCancelLookup(t *testing.T) {
+	t.Parallel()
+
+	cfg := config.Default()
+	cfg.Dictionary = false
+	llm := blockingLLM{started: make(chan struct{})}
+	o, rec := newTestOverlay(t, &fakeDict{}, llm, cfg)
+
+	o.lookup(LookupRequest{ID: 1, Word: "bloke", Lang: lookup.LangEN})
+	<-llm.started
+	o.cancelLookup()
+
+	assert.Never(t, func() bool { return len(rec.named(evExplainEnd)) > 0 }, 100*time.Millisecond, 5*time.Millisecond,
+		"explicação cancelada não termina na tela")
+
+	e, _ := o.history.Get("bloke")
+	assert.Empty(t, e.Explain, "texto pela metade não vai para o histórico")
+}
+
+type warmLLM struct {
+	fakeLLM
+
+	warmed atomic.Bool
+}
+
+func (w *warmLLM) Warm(context.Context) error {
+	w.warmed.Store(true)
+	return nil
+}
+
+func TestWarm(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		provider config.Provider
+		aiOn     bool
+		want     bool
+	}{
+		{name: "ollama warms the model", provider: config.ProviderOllama, aiOn: true, want: true},
+		{name: "paid provider never warms", provider: config.ProviderAnthropic, aiOn: true},
+		{name: "AI off never warms", provider: config.ProviderOllama},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := config.Default()
+			cfg.AIEnabled, cfg.AI.Provider = tt.aiOn, tt.provider
+			llm := &warmLLM{}
+			o, _ := newTestOverlay(t, &fakeDict{}, llm, cfg)
+
+			o.warm()
+
+			if tt.want {
+				assert.Eventually(t, llm.warmed.Load, time.Second, time.Millisecond)
+			} else {
+				assert.Never(t, llm.warmed.Load, 50*time.Millisecond, 5*time.Millisecond)
+			}
+		})
+	}
 }
 
 func TestLookupCache(t *testing.T) {
@@ -560,5 +641,5 @@ func TestSettingsAndShown(t *testing.T) {
 	require.NoError(t, o.history.Update("bloke", nil))
 
 	assert.Equal(t, Settings{Config: cfg, Autostart: true, Defaults: config.ProviderDefaults}, o.settings())
-	assert.Equal(t, Shown{Lang: cfg.ExplainLang, UILang: cfg.UILang, Theme: config.ThemeSystem, Dictionary: true, AI: true, History: []string{"bloke"}}, o.shown())
+	assert.Equal(t, Shown{Lang: cfg.ExplainLang, UILang: cfg.UILang, Theme: config.ThemeSystem, Dictionary: true, AI: true, History: []string{"bloke"}, Vocab: []string{}}, o.shown())
 }

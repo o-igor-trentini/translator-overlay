@@ -110,3 +110,22 @@ func status(code int) func(t *testing.T) string {
 		return srv.URL
 	}
 }
+
+func TestWarm(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model     string `json:"model"`
+			MaxTokens int    `json:"max_tokens"`
+		}
+
+		assert.NoError(t, json.UnmarshalRead(r.Body, &req))
+		assert.Equal(t, "m", req.Model)
+		assert.Equal(t, 1, req.MaxTokens, "só carrega o modelo, sem gerar resposta")
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	require.NoError(t, New(srv.URL, "m", "").Warm(t.Context()))
+}

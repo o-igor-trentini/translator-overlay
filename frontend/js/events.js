@@ -7,6 +7,8 @@ export const ev = Object.freeze({
   settingsGet: 'settings:get',
   settingsSave: 'settings:save',
   historyClear: 'history:clear',
+  vocabToggle: 'vocab:toggle',
+  vocabExport: 'vocab:export',
 
   // Go → frontend.
   overlayShown: 'overlay:shown',
@@ -17,4 +19,6 @@ export const ev = Object.freeze({
   settingsSaved: 'settings:saved',
   settingsError: 'settings:error',
   historyCleared: 'history:cleared',
+  vocab: 'vocab',
+  vocabExported: 'vocab:exported',
 });

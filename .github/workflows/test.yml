@@ -1,0 +1,28 @@
+# Roda o make test a cada push e PR, no macOS, a plataforma do app. Em
+# repositório público o minuto de macOS é grátis.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - run: cd e2e && npm ci && npx playwright install webkit
+
+      - run: make test

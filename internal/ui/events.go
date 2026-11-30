@@ -9,6 +9,8 @@ const (
 	evSettingsGet  = "settings:get"
 	evSettingsSave = "settings:save"
 	evHistoryClear = "history:clear"
+	evVocabToggle  = "vocab:toggle"
+	evVocabExport  = "vocab:export"
 
 	// Go → frontend.
 	evOverlayShown   = "overlay:shown"
@@ -19,4 +21,6 @@ const (
 	evSettingsSaved  = "settings:saved"
 	evSettingsError  = "settings:error"
 	evHistoryCleared = "history:cleared"
+	evVocab          = "vocab"
+	evVocabExported  = "vocab:exported"
 )

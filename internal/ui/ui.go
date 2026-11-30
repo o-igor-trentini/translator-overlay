@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"strings"
+	"os"
+	"path/filepath"
 	"sync"
-	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -19,38 +19,6 @@ import (
 	"translator-overlay/internal/history"
 	"translator-overlay/internal/lookup"
 )
-
-type LookupRequest struct {
-	ID   int         `json:"id"`
-	Word string      `json:"word"`
-	Lang lookup.Lang `json:"lang"`
-	// Fresh pede uma explicação nova no lugar da que está no histórico.
-	Fresh bool `json:"fresh,omitempty"`
-}
-
-// DictResult pode chegar duas vezes para o mesmo ID: em inglês e, depois, com
-// as definições traduzidas.
-type DictResult struct {
-	ID       int            `json:"id"`
-	Word     string         `json:"word,omitempty"`
-	Phonetic string         `json:"phonetic,omitempty"`
-	Senses   []lookup.Sense `json:"senses"`
-	Error    string         `json:"error,omitempty"` // código, traduzido pelo frontend
-}
-
-type ExplainChunk struct {
-	ID   int    `json:"id"`
-	Text string `json:"text"`
-}
-
-type ExplainEnd struct {
-	ID    int    `json:"id"`
-	Error string `json:"error,omitempty"` // código, traduzido pelo frontend
-	// NotEnglish: a IA disse que a busca não é inglês, e o frontend mostra só um
-	// aviso. Language é o idioma que ela parece ter, escrito pela IA (pode faltar).
-	NotEnglish bool   `json:"notEnglish,omitempty"`
-	Language   string `json:"language,omitempty"`
-}
 
 // SettingsError leva Code quando o frontend tem uma frase para o erro; senão,
 // Detail traz o texto técnico.
@@ -75,11 +43,13 @@ type Shown struct {
 	Dictionary bool         `json:"dictionary"`
 	AI         bool         `json:"ai"`
 	History    []string     `json:"history"` // mais recente primeiro
+	Vocab      []string     `json:"vocab"`   // palavras marcadas com ★
 }
 
 func init() {
 	application.RegisterEvent[LookupRequest](evLookup)
 	application.RegisterEvent[Settings](evSettingsSave)
+	application.RegisterEvent[VocabToggle](evVocabToggle)
 }
 
 // Player is the port for pausing media while the overlay is open.
@@ -108,6 +78,8 @@ type overlay struct {
 	autostart autostart
 	shortcuts shortcuts
 	history   *history.Store
+	vocab     *history.Store
+	downloads string // pasta onde a exportação do vocabulário é gravada
 	newLLM    func(config.AI) (lookup.LLM, error)
 	toggle    func()
 
@@ -123,7 +95,7 @@ func (o *overlay) shown() Shown {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Theme: o.cfg.Theme, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words()}
+	return Shown{Lang: o.cfg.ExplainLang, UILang: o.cfg.UILang, Theme: o.cfg.Theme, Dictionary: o.cfg.Dictionary, AI: o.cfg.AIEnabled, History: o.history.Words(), Vocab: o.vocab.Words()}
 }
 
 // newTraceID identifica uma operação (um lookup, uma gravação de ajustes) em
@@ -255,197 +227,6 @@ func (o *overlay) save(s Settings) {
 	o.emit(evSettingsSaved, o.shown())
 }
 
-func (o *overlay) lookup(req LookupRequest) {
-	word := strings.TrimSpace(req.Word)
-	if word == "" {
-		return
-	}
-
-	o.mu.Lock()
-	if o.cancel != nil {
-		o.cancel()
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	o.cancel = cancel
-	svc, cfg := o.svc, o.cfg
-	o.mu.Unlock()
-
-	log := o.log.With("trace_id", newTraceID(), "req_id", req.ID, "word", word)
-	cached, _ := o.history.Get(word)
-	lang := lookup.NormalizeLang(req.Lang)
-	phrase := lookup.IsPhrase(word)
-
-	version := lookup.PromptVersion
-	if phrase {
-		version = lookup.PhrasePromptVersion
-	}
-
-	key := history.ExplainKey(version, lang, cfg.ExplainLength)
-	// Toda busca entra no topo da lista, mesmo antes (ou sem) resultado para guardar.
-	o.saveHistory(log, word, nil)
-
-	var (
-		wg         sync.WaitGroup
-		notEnglish atomic.Bool
-	)
-	// O dicionário não tem frases: elas ficam só com a IA.
-	if cfg.Dictionary && !phrase {
-		// A IA só traduz quando a explicação está ligada: desligada, ela pode nem estar rodando.
-		translate := cfg.AIEnabled && svc.LLM != nil && lang != lookup.LangEN
-
-		wg.Go(func() { o.define(ctx, log.With("op", "define"), svc, req.ID, word, lang, translate, cached) })
-	}
-
-	if cfg.AIEnabled {
-		text := cached.Explain[key]
-		if req.Fresh {
-			text = ""
-		}
-
-		wg.Go(func() {
-			notEnglish.Store(o.explain(ctx, log.With("op", "explain", "provider", cfg.AI.Provider), svc, req, word, cfg.ExplainLength, key, text))
-		})
-	}
-
-	// Remove só depois das duas: o define (ou a tradução) ainda pode gravar a
-	// palavra no histórico e trazê-la de volta.
-	go func() {
-		wg.Wait()
-
-		if !notEnglish.Load() {
-			return
-		}
-
-		if err := o.history.Remove(word); err != nil {
-			log.Warn("remove from history failed", "err", err)
-		}
-	}()
-}
-
-func (o *overlay) saveHistory(log *slog.Logger, word string, fn func(*history.Entry)) {
-	if err := o.history.Update(word, fn); err != nil {
-		log.Warn("save history failed", "err", err)
-	}
-}
-
-// define usa o que já está no histórico (cached) e, com translate, troca as
-// definições pela tradução em lang depois de mostrá-las em inglês.
-func (o *overlay) define(ctx context.Context, log *slog.Logger, svc lookup.Service, id int, word string, lang lookup.Lang, translate bool, cached history.Entry) {
-	entries := cached.Dict
-	if entries != nil {
-		log.Debug("cache hit")
-	} else {
-		var err error
-
-		entries, err = svc.Define(ctx, log, word)
-		if err != nil {
-			if ctx.Err() == nil {
-				log.Error("lookup failed", "err", err)
-				o.emit(evDictResult, DictResult{ID: id, Error: friendly(err, dictCodes)})
-			}
-
-			return
-		}
-
-		if len(entries) > 0 {
-			o.saveHistory(log, word, func(e *history.Entry) { e.Dict = entries })
-		}
-	}
-
-	res := DictResult{ID: id}
-	if len(entries) > 0 {
-		res.Word, res.Phonetic = entries[0].Word, entries[0].Phonetic
-	}
-
-	senses := lookup.Senses(entries)
-	for i := range senses {
-		senses[i].PartOfSpeech = lookup.PartOfSpeech(senses[i].PartOfSpeech, lang)
-	}
-
-	res.Senses = senses
-	if !translate || len(senses) == 0 {
-		o.emit(evDictResult, res)
-		return
-	}
-
-	// Tradução guardada de outra regra de Senses não serve: o tamanho não bate.
-	defs := cached.DictTr[lang]
-	if len(defs) != len(senses) {
-		texts := make([]string, len(senses))
-		for i, s := range senses {
-			texts[i] = s.Definition
-		}
-
-		var err error
-
-		defs, err = svc.Translate(ctx, log.With("op", "translate"), texts, lang)
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-
-			// Sem tradução, as definições em inglês ainda servem.
-			log.Warn("translate definitions failed", "err", err)
-			o.emit(evDictResult, res)
-
-			return
-		}
-
-		o.saveHistory(log, word, func(e *history.Entry) { e.DictTr[lang] = defs })
-	}
-
-	for i := range senses {
-		senses[i].Definition = defs[i]
-	}
-
-	o.emit(evDictResult, res)
-}
-
-// explain usa cached quando não está vazio; senão gera e guarda o texto.
-// Devolve true quando a IA disse que a busca não é inglês.
-func (o *overlay) explain(ctx context.Context, log *slog.Logger, svc lookup.Service, req LookupRequest, word string, length lookup.Length, key, cached string) bool {
-	if cached != "" {
-		log.Debug("cache hit")
-		o.emit(evExplainChunk, ExplainChunk{ID: req.ID, Text: cached})
-		o.emit(evExplainEnd, ExplainEnd{ID: req.ID})
-
-		return false
-	}
-
-	var text strings.Builder
-
-	err := svc.Explain(ctx, log, word, req.Lang, length, func(chunk string) {
-		text.WriteString(chunk)
-		o.emit(evExplainChunk, ExplainChunk{ID: req.ID, Text: chunk})
-	})
-	end := ExplainEnd{ID: req.ID}
-
-	if err != nil && ctx.Err() == nil {
-		log.Error("lookup failed", "err", err)
-		end.Error = friendly(err, aiCodes)
-	}
-
-	if err == nil {
-		if lang, ok := lookup.NotEnglish(text.String()); ok {
-			log.Info("not english", "not_english", lang)
-			end.NotEnglish, end.Language = true, lang
-			o.emit(evExplainEnd, end)
-
-			return true
-		}
-	}
-
-	// Busca cancelada ou com erro não grava texto pela metade.
-	if err == nil && text.Len() > 0 {
-		o.saveHistory(log, word, func(e *history.Entry) { e.Explain[key] = text.String() })
-	}
-
-	o.emit(evExplainEnd, end)
-
-	return false
-}
-
 func (o *overlay) registerShortcut(shortcut string) error {
 	if err := o.shortcuts.Register(shortcut, o.toggle); err != nil {
 		return fmt.Errorf("shortcut %q: %w", shortcut, err)
@@ -463,7 +244,8 @@ type Deps struct {
 	NewLLM   func(config.AI) (lookup.LLM, error)
 	Player   Player
 	History  *history.Store
-	Config   config.Config // Shortcut is a Wails accelerator, e.g. "Option+Space"
+	Vocab    *history.Store // sem limite; limpar o histórico não mexe nele
+	Config   config.Config  // Shortcut is a Wails accelerator, e.g. "Option+Space"
 	// DefaultShortcut replaces Config.Shortcut when the OS rejects it, so a bad
 	// saved shortcut can still be fixed from the settings view.
 	DefaultShortcut string
@@ -483,7 +265,11 @@ func Run(d Deps) error {
 	})
 	o := &overlay{
 		log: d.Log, logLevel: d.LogLevel, emit: app.Event.Emit, autostart: app.Autostart, shortcuts: app.GlobalShortcut,
-		svc: d.Service, cfg: d.Config, newLLM: d.NewLLM, history: d.History,
+		svc: d.Service, cfg: d.Config, newLLM: d.NewLLM, history: d.History, vocab: d.Vocab,
+	}
+
+	if home, err := os.UserHomeDir(); err == nil {
+		o.downloads = filepath.Join(home, "Downloads")
 	}
 
 	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -508,6 +294,7 @@ func Run(d Deps) error {
 	// Every way of closing (shortcut, Esc, clicking away) goes through hide.
 	hide := func() {
 		win.Hide()
+		o.cancelLookup()
 		player.Resume()
 	}
 
@@ -521,6 +308,7 @@ func Run(d Deps) error {
 		win.Show()
 		win.Focus()
 		app.Event.Emit(evOverlayShown, o.shown())
+		o.warm()
 	}
 	if err := o.registerShortcut(shortcut); err != nil {
 		if shortcut == d.DefaultShortcut {
@@ -541,6 +329,8 @@ func Run(d Deps) error {
 	app.Event.On(evLookup, func(e *application.CustomEvent) { o.lookup(e.Data.(LookupRequest)) })
 	app.Event.On(evSettingsGet, func(*application.CustomEvent) { o.emit(evSettings, o.settings()) })
 	app.Event.On(evHistoryClear, func(*application.CustomEvent) { o.clearHistory() })
+	app.Event.On(evVocabToggle, func(e *application.CustomEvent) { o.toggleVocab(e.Data.(VocabToggle)) })
+	app.Event.On(evVocabExport, func(*application.CustomEvent) { o.exportVocab() })
 	app.Event.On(evSettingsSave, func(e *application.CustomEvent) { o.save(e.Data.(Settings)) })
 
 	// NSPanel closes itself on Esc (cancelOperation:); a closed window is destroyed
@@ -556,28 +346,12 @@ func Run(d Deps) error {
 	return app.Run()
 }
 
-// O frontend troca estes códigos pela frase no idioma da interface (frontend/js/i18n.js);
-// o erro técnico vai só para o log.
-var dictCodes = map[error]string{
-	lookup.ErrUnavailable: "unavailable",
-	lookup.ErrRateLimited: "rateLimited",
-	nil:                   "failed",
-}
-
-var aiCodes = map[error]string{
-	lookup.ErrNoLLM:         "noLLM",
-	lookup.ErrUnavailable:   "unavailable",
-	lookup.ErrRateLimited:   "rateLimited",
-	lookup.ErrAuth:          "auth",
-	lookup.ErrModelNotFound: "modelNotFound",
-	nil:                     "failed",
-}
-
 var (
 	errNoSections   = errors.New("turn on the dictionary, the AI or both")
 	errLength       = fmt.Errorf("explanation length must be %q or %q", lookup.LengthShort, lookup.LengthLong)
 	errNoShortcut   = errors.New("pick a shortcut")
 	errClearHistory = errors.New("clear history failed")
+	errExportVocab  = errors.New("export vocabulary failed")
 	errHistorySize  = fmt.Errorf("history size must be between %d and %d", config.MinHistorySize, config.MaxHistorySize)
 )
 
@@ -587,6 +361,7 @@ var settingsCodes = map[error]string{
 	errNoShortcut:   "noShortcut",
 	errHistorySize:  "historySize",
 	errClearHistory: "clearHistory",
+	errExportVocab:  "exportVocab",
 }
 
 // settingsError manda o código quando há um; os demais erros (fornecedor de IA,
@@ -597,16 +372,4 @@ func settingsError(err error) SettingsError {
 	}
 
 	return SettingsError{Detail: err.Error()}
-}
-
-// friendly returns the code for the first error kind err matches; the nil
-// key is the fallback.
-func friendly(err error, codes map[error]string) string {
-	for kind, code := range codes {
-		if kind != nil && errors.Is(err, kind) {
-			return code
-		}
-	}
-
-	return codes[nil]
 }
